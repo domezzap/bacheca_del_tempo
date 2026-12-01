@@ -53,6 +53,7 @@ button{cursor:pointer;border:0;background:none}
 .mtxt{font-size:15px;color:var(--mute)}
 .mtxt b{color:var(--ink)}
 .mtxt .neg{color:var(--red)}
+.eta{font-size:17px;color:var(--ink)}.eta b{font-size:19px;font-variant-numeric:tabular-nums}.eta span{color:var(--mute);font-size:14px}.eta .neg{color:var(--red)}
 .capb{border-bottom:1.5px dashed var(--mute);font-weight:600;color:var(--ink);padding:0;min-height:0}
 .bar{grid-column:1/-1;height:14px;border-radius:7px;background:var(--soft);display:flex;overflow:hidden;position:relative}
 .bar i{display:block;height:100%}
@@ -278,7 +279,7 @@ function renderMeter(){
   const ns=live(view),tot=ns.reduce((a,n)=>a+n.min,0),cap=(S.cap[view]??300),free=cap-tot,scale=Math.max(cap,tot);
   const segs=CATS.map(c=>{const v=ns.filter(n=>n.cat===c.k).reduce((a,n)=>a+n.min,0);return v?`<i style="width:${v/scale*100}%;background:${c.c}" title="${c.n}: ${v} min"></i>`:''}).join('');
   m.innerHTML=`<div class="big">${tot}<small>min</small></div>
-  <div class="mtxt">Tempo programmato ${view==='oggi'?'oggi':'domani'} · ${ns.length} attività<br><b>${tot} min impegnati</b> · ${free>=0?`<b>${free} min disponibili</b>`:`<b class="neg">${-free} min oltre il disponibile</b>`} su <button class="capb" id="capb">${cap} min</button> <button class="btn sm calb" id="calb">Calendario</button></div>
+  <div class="mtxt">${view==='oggi'&&ns.length?`<span class="eta" id="eta">${etaText()}</span><br>`:''}Tempo programmato ${view==='oggi'?'oggi':'domani'} · ${ns.length} attività<br><b>${tot} min impegnati</b> · ${free>=0?`<b>${free} min disponibili</b>`:`<b class="neg">${-free} min oltre il disponibile</b>`} su <button class="capb" id="capb">${cap} min</button> <button class="btn sm calb" id="calb">Calendario</button></div>
   <div class="bar">${segs}${tot>cap?`<span class="cap" style="left:${cap/scale*100}%"></span>`:''}</div>${leg}`;
  }else if(view==='raccolta'){
   const ns=live('raccolta'),tot=ns.reduce((a,n)=>a+n.min,0);
@@ -288,6 +289,10 @@ function renderMeter(){
   m.innerHTML=`<div class="big">${d.length}<small>completate</small></div><div class="mtxt">Archivio: confronto tra tempo stimato e tempo reale.<br>Ogni attività completata dal timer finisce qui.</div>`;
  }
 }
+function etaText(){const ns=live('oggi');const rem=ns.reduce((a,n)=>a+Math.max(0,n.min*6e4-elapsed(n)),0);
+ const run=ns.some(n=>n.t&&n.t.run),end=new Date(Date.now()+rem),em=end.getHours()*60+end.getMinutes(),hh=m2t(em);
+ const next=dkey(end)!==today(),late=next||em>hm(S.cal.to);
+ return `${run?'Al ritmo attuale':'Se inizi ora'} finisci ${next?'domani alle':'alle'} <b class="${late?'neg':''}">${hh}</b>`+(late?` <span class="neg">· oltre le ${esc(S.cal.to)}</span>`:'')+` <span>(restano ${Math.ceil(rem/6e4)} min)</span>`}
 function noteHTML(n){
  const di=dueInfo(n),run=n.t&&n.t.run,w=nW(n.min),h=nH(n.min);
  const foot=run?'In corso '+fmt(n.min*6e4-elapsed(n)):(di?di.t:(elapsed(n)>0?'Svolti '+Math.round(elapsed(n)/6e4)+' min':(n.cal&&n.cal>=today()&&n.calAt?'In calendario '+(n.cal===today()?'':dfmt(n.cal)+' ')+n.calAt:'')));
@@ -597,6 +602,7 @@ function tick(){
  if(n&&cur.id&&!n.done&&$('#tdisp')){const el=elapsed(n),rem=n.min*6e4-el,d=$('#tdisp');d.textContent=(rem<0?'+':'')+fmt(rem);d.classList.toggle('over',rem<0);
   const bar=$('#tbar');bar.classList.toggle('over',rem<0);bar.firstElementChild.style.width=Math.min(100,el/(n.min*6e4)*100)+'%';
   $('#tsub').textContent=(rem<0?'Oltre la stima · ':(n.t&&n.t.run?'In corso · ':el?'In pausa · ':'Pronto · '))+'stimati '+n.min+' min · impiegati finora '+Math.floor(el/6e4)+' min';}
+ const et=$('#eta');if(et&&view==='oggi'){const h=etaText();if(et.innerHTML!==h)et.innerHTML=h}
  document.querySelectorAll('.note.running').forEach(el=>{const x=S.notes.find(q=>q.id===el.dataset.id);if(x)el.querySelector('.nfoot').textContent='In corso '+(x.min*6e4-elapsed(x)<0?'+':'')+fmt(x.min*6e4-elapsed(x))});
 }
 setInterval(tick,1000);
