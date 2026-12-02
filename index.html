@@ -483,7 +483,7 @@ sh.addEventListener('click',e=>{
  if(a==='add'){if(!n.title.trim()){$('#f-title').focus();$('#f-title').placeholder='Scrivi almeno un titolo';return}
   if(n.env!=='archivio'){const p=freeSpot(n.env,nW(n.min),nH(n.min));n.x=p.x;n.y=p.y}S.notes.push(n);save();const env=n.env;closeSheet();
   if(env!==view&&env!=='archivio')toast(`Aggiunta in ${ENVN[env]}`,false);else{const el=board.querySelector(`.note[data-id="${CSS.escape(n.id)}"]`);el&&el.scrollIntoView({block:'nearest',inline:'nearest'})}return}
- if(a==='start'){S.notes.forEach(x=>{if(x.t&&x.t.run&&x!==n){x.t.acc+=Date.now()-x.t.run;x.t.run=null}});n.t=n.t||{acc:0,run:null};n.t.run=Date.now();commit();renderNoteSheet();return}
+ if(a==='start'){unlockAudio();S.notes.forEach(x=>{if(x.t&&x.t.run&&x!==n){x.t.acc+=Date.now()-x.t.run;x.t.run=null}});n.t=n.t||{acc:0,run:null};n.t.run=Date.now();commit();renderNoteSheet();return}
  if(a==='pause'){n.t.acc+=Date.now()-n.t.run;n.t.run=null;commit();renderNoteSheet();return}
  if(a==='reset'){n.t={acc:0,run:null};commit();renderNoteSheet();return}
  if(a==='complete'){undoSnap=JSON.stringify(S);const el=elapsed(n);n.t={acc:el,run:null};n.done=true;n.doneAt=Date.now();n.actual=el>=30000?Math.max(1,Math.round(el/6e4)):null;n.env='archivio';save();closeSheet();
@@ -616,10 +616,17 @@ function alertBar(title,body){const box=$('#alerts');const el=document.createEle
 async function pushNote(title,body){alertBar(title,body);try{navigator.vibrate&&navigator.vibrate([120,60,120])}catch(e){}
  if(!notifOn||notifState()!=='granted')return;
  try{const r=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(r)await r.showNotification(title,{body,icon:'icon-192.png',tag:title+'|'+body});else new Notification(title,{body})}catch(e){}}
+const SK='bacheca-suono';let soundOn=(()=>{try{return localStorage.getItem(SK)!=='0'}catch(e){return true}})();
+let actx=null;
+function unlockAudio(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume()}catch(e){}}
+document.addEventListener('pointerdown',unlockAudio,{passive:true});
+function chime(){try{if(!actx)return;if(actx.state==='suspended')actx.resume();const t0=actx.currentTime+.05;
+ [0,1.3].forEach(r=>[880,1175,1568].forEach((f,i)=>{const d=t0+r+i*.32,o=actx.createOscillator(),g=actx.createGain();o.type='sine';o.frequency.value=f;
+  g.gain.setValueAtTime(.0001,d);g.gain.exponentialRampToValueAtTime(.4,d+.02);g.gain.exponentialRampToValueAtTime(.0001,d+.3);o.connect(g);g.connect(actx.destination);o.start(d);o.stop(d+.32)}))}catch(e){}}
 const fired=new Set();
 function checkAlerts(){const t=today(),d=new Date(),nm=d.getHours()*60+d.getMinutes(),lead=S.cal.rem||0;
  S.notes.forEach(n=>{if(n.done)return;
-  if(n.t&&n.t.run){const rem=n.min*6e4-elapsed(n),k=n.id+':est:'+n.min;if(rem<=0&&rem>-6000&&!fired.has(k)){fired.add(k);pushNote('Tempo stimato raggiunto',n.title+' · '+n.min+' min')}}
+  if(n.t&&n.t.run){const rem=n.min*6e4-elapsed(n),k=n.id+':est:'+n.min;if(rem<=0&&rem>-6000&&!fired.has(k)){fired.add(k);if(soundOn)chime();pushNote('Tempo stimato raggiunto',n.title+' · '+n.min+' min')}}
   if(n.env==='oggi'&&n.cal===t&&n.calAt){const st=hm(n.calAt),k=n.id+':start:'+t+n.calAt;
    if(nm>=st-lead&&nm<=st&&!fired.has(k)){fired.add(k);pushNote(nm<st?'Tra '+(st-nm)+' min':'Ora in programma',n.calAt+' · '+n.title)}}});
  if(S.notifDay!==t){const due=S.notes.filter(n=>!n.done&&n.env!=='archivio'&&n.due&&n.due<=t);S.notifDay=t;save();
@@ -634,9 +641,14 @@ function renderNotif(){const st=notifState(),on=notifOn&&st==='granted';
  <div><div class="lab">Avvisi dell'app, solo mentre è aperta</div><button class="tog" data-act="ntog" aria-pressed="${on}" ${st==='na'||st==='denied'?'disabled':''}><i></i>${lab}</button>
  <p class="tsub" style="margin:8px 0">Quando il timer raggiunge la durata stimata; all'ora delle attività messe in calendario, con lo stesso anticipo; una volta al giorno, per le attività in scadenza o scadute. L'avviso compare comunque in cima alla pagina, anche senza notifiche di sistema.</p>
  <button class="btn sm" data-act="ntest">Prova un avviso</button></div>
+ <div><div class="lab">Suono alla fine del timer</div><button class="tog" data-act="stog" aria-pressed="${soundOn}"><i></i>${soundOn?'Suono attivo':'Suono spento'}</button>
+ <p class="tsub" style="margin:8px 0">Tre note ripetute due volte quando il timer raggiunge la durata stimata. Suona solo con l'app aperta e il telefono non in silenzioso; a schermo bloccato il sistema la mette in pausa.</p>
+ <button class="btn sm" data-act="stest">Prova il suono</button></div>
  <div class="sfoot"><span></span><button class="btn pri" data-act="close">Fatto</button></div></div>`)}
 async function notifClick(b){
  if(b.dataset.rem!=null){S.cal.rem=+b.dataset.rem;save();renderNotif();return}
+ if(b.dataset.act==='stog'){soundOn=!soundOn;try{localStorage.setItem(SK,soundOn?'1':'0')}catch(e){}if(soundOn){unlockAudio();chime()}renderNotif();return}
+ if(b.dataset.act==='stest'){unlockAudio();chime();return}
  if(b.dataset.act==='ntest'){pushNote('Prova di avviso','Così ti avviserà la Bacheca del tempo');return}
  if(b.dataset.act==='ntog'){
   if(notifOn){notifOn=false}
