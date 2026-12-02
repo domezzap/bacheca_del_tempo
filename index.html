@@ -436,7 +436,7 @@ function renderNoteSheet(focus){
  if(!isNew&&!n.done){const el=elapsed(n),run=n.t&&n.t.run;
   timer=`<div class="timer"><div class="tdisp" id="tdisp"></div><div class="tbar" id="tbar"><i></i></div><div class="tsub" id="tsub"></div>
   <div class="tbtns">${run?'<button class="btn" data-act="pause">PAUSA</button>':`<button class="btn yel" data-act="start">${el>0?'RIPRENDI':'INIZIA'}</button>`}<button class="btn pri" data-act="complete">COMPLETA</button></div>
-  ${el>0&&!run?'<button class="btn sm" data-act="reset" style="justify-self:start">Azzera il timer</button>':''}</div>`}
+  <div class="tbtns" style="align-items:center"><button class="tog" data-act="snd" aria-pressed="${soundOn}" style="flex:1;min-height:40px"><i></i>Suono alla fine</button>${el>0&&!run?'<button class="btn sm" data-act="reset">Azzera il timer</button>':''}</div></div>`}
  if(n.done){const d=n.actual!=null?n.actual-n.min:null;
   timer=`<div class="timer"><div class="tsub">Completata il ${n.doneAt?dfmt(dkey(new Date(n.doneAt))):''}</div><div class="row2"><div><div class="lab">Stimato</div><div class="tdisp" style="font-size:34px">${n.min} min</div></div><div><div class="lab">Reale (min)</div><input class="fld" id="f-act" type="number" min="0" inputmode="numeric" value="${n.actual??''}" placeholder="non misurato"></div></div>
   ${d!=null?`<div class="tsub">Scarto: <b class="${d>0?'pos':'negd'}">${d>0?'+':''}${d} min</b></div>`:''}<button class="btn" data-act="restore" style="justify-self:start">Riporta in Oggi</button></div>`}
@@ -483,6 +483,7 @@ sh.addEventListener('click',e=>{
  if(a==='add'){if(!n.title.trim()){$('#f-title').focus();$('#f-title').placeholder='Scrivi almeno un titolo';return}
   if(n.env!=='archivio'){const p=freeSpot(n.env,nW(n.min),nH(n.min));n.x=p.x;n.y=p.y}S.notes.push(n);save();const env=n.env;closeSheet();
   if(env!==view&&env!=='archivio')toast(`Aggiunta in ${ENVN[env]}`,false);else{const el=board.querySelector(`.note[data-id="${CSS.escape(n.id)}"]`);el&&el.scrollIntoView({block:'nearest',inline:'nearest'})}return}
+ if(a==='snd'){soundOn=!soundOn;try{localStorage.setItem(SK,soundOn?'1':'0')}catch(e){}if(soundOn){unlockAudio();chime()}renderNoteSheet();return}
  if(a==='start'){unlockAudio();S.notes.forEach(x=>{if(x.t&&x.t.run&&x!==n){x.t.acc+=Date.now()-x.t.run;x.t.run=null}});n.t=n.t||{acc:0,run:null};n.t.run=Date.now();commit();renderNoteSheet();return}
  if(a==='pause'){n.t.acc+=Date.now()-n.t.run;n.t.run=null;commit();renderNoteSheet();return}
  if(a==='reset'){n.t={acc:0,run:null};commit();renderNoteSheet();return}
@@ -636,14 +637,15 @@ function openNotif(){cur={type:'notif'};renderNotif()}
 function renderNotif(){const st=notifState(),on=notifOn&&st==='granted';
  const lab=st==='na'?'Notifiche di sistema non disponibili qui':st==='denied'?'Bloccate: riattivale nelle impostazioni del browser':on?'Notifiche di sistema attive':'Attiva le notifiche di sistema';
  openSheet(`<div class="shead" style="background:var(--acc)"><b style="font-size:21px;flex:1;padding-top:6px">Avvisi</b><button class="xbtn" data-act="close" aria-label="Chiudi">${svgX}</button></div>
- <div class="sbody"><div><div class="lab">Promemoria negli eventi del calendario</div><div class="chips">${[0,5,10,15,30].map(m=>`<button class="chip" data-rem="${m}" aria-pressed="${(S.cal.rem??10)===m}">${m?m+' min prima':'Nessuno'}</button>`).join('')}</div>
+ <div class="sbody"><div><div class="lab">Suono alla fine del timer</div><button class="tog" data-act="stog" aria-pressed="${soundOn}"><i></i>${soundOn?'Suono attivo':'Suono spento'}</button>
+ <p class="tsub" style="margin:8px 0">Tre note ripetute due volte quando il timer raggiunge la durata stimata. Suona solo con l'app aperta e il telefono non in silenzioso; a schermo bloccato il sistema la mette in pausa.</p>
+ <button class="btn sm" data-act="stest">Prova il suono</button></div>
+ <div><div class="lab">Promemoria negli eventi del calendario</div><div class="chips">${[0,5,10,15,30].map(m=>`<button class="chip" data-rem="${m}" aria-pressed="${(S.cal.rem??10)===m}">${m?m+' min prima':'Nessuno'}</button>`).join('')}</div>
  <p class="tsub" style="margin:8px 0 0">Vale per le attività che metti in calendario dal tasto <b>Calendario</b>${mcp?' (Google Calendar)':' (file .ics)'}: l'avviso arriva dal calendario del telefono anche ad app chiusa. Non cambia gli eventi già creati.</p></div>
  <div><div class="lab">Avvisi dell'app, solo mentre è aperta</div><button class="tog" data-act="ntog" aria-pressed="${on}" ${st==='na'||st==='denied'?'disabled':''}><i></i>${lab}</button>
  <p class="tsub" style="margin:8px 0">Quando il timer raggiunge la durata stimata; all'ora delle attività messe in calendario, con lo stesso anticipo; una volta al giorno, per le attività in scadenza o scadute. L'avviso compare comunque in cima alla pagina, anche senza notifiche di sistema.</p>
  <button class="btn sm" data-act="ntest">Prova un avviso</button></div>
- <div><div class="lab">Suono alla fine del timer</div><button class="tog" data-act="stog" aria-pressed="${soundOn}"><i></i>${soundOn?'Suono attivo':'Suono spento'}</button>
- <p class="tsub" style="margin:8px 0">Tre note ripetute due volte quando il timer raggiunge la durata stimata. Suona solo con l'app aperta e il telefono non in silenzioso; a schermo bloccato il sistema la mette in pausa.</p>
- <button class="btn sm" data-act="stest">Prova il suono</button></div>
+
  <div class="sfoot"><span></span><button class="btn pri" data-act="close">Fatto</button></div></div>`)}
 async function notifClick(b){
  if(b.dataset.rem!=null){S.cal.rem=+b.dataset.rem;save();renderNotif();return}
