@@ -379,8 +379,7 @@ document.addEventListener('pointermove',e=>{
 });
 function endDrag(e,cancel){
  if(!drag)return;const d=drag;drag=null;clearTimeout(d.timer);d.el&&d.el.classList.remove('lift');showDrop(false);document.querySelectorAll('.drop').forEach(b=>b.classList.remove('drop'));
- if(d.k==='note'&&!d.moved&&!cancel){openNote(d.n.id);return}
- if(d.k==='size'&&!d.moved&&!cancel){openNote(d.n.id);return}
+ if((d.k==='note'||d.k==='size')&&!d.moved&&!cancel){swallow=Date.now();openNote(d.n.id);return}
  if(!d.moved||cancel){render();return}
  if(d.k==='note'){const p=bxy(e);
   if(d.tab){undoSnap=d.snap;moveTo(d.n,d.tab);toast(`«${short(d.n.title)}» spostata in ${ENVN[d.tab]}`,true)}
@@ -393,6 +392,8 @@ const dropbar=$('#dropbar');
 function showDrop(on){dropbar.classList.toggle('on',on);if(on)dropbar.querySelectorAll('.dz').forEach(z=>z.hidden=z.dataset.tab===view)}
 document.addEventListener('touchmove',e=>{if(drag&&drag.armed)e.preventDefault()},{passive:false});
 document.addEventListener('contextmenu',e=>{if(drag&&drag.touch)e.preventDefault()});
+let swallow=0;
+document.addEventListener('click',e=>{if(swallow&&Date.now()-swallow<700&&e.target.closest&&e.target.closest('#ov')){e.preventDefault();e.stopPropagation()}swallow=0},true);
 document.addEventListener('pointerup',e=>endDrag(e,false));
 document.addEventListener('pointercancel',e=>endDrag(e,true));
 const short=t=>(t||'Senza titolo').length>34?t.slice(0,32)+'…':(t||'Senza titolo');
@@ -483,7 +484,7 @@ sh.addEventListener('click',e=>{
  if(a==='add'){if(!n.title.trim()){$('#f-title').focus();$('#f-title').placeholder='Scrivi almeno un titolo';return}
   if(n.env!=='archivio'){const p=freeSpot(n.env,nW(n.min),nH(n.min));n.x=p.x;n.y=p.y}S.notes.push(n);save();const env=n.env;closeSheet();
   if(env!==view&&env!=='archivio')toast(`Aggiunta in ${ENVN[env]}`,false);else{const el=board.querySelector(`.note[data-id="${CSS.escape(n.id)}"]`);el&&el.scrollIntoView({block:'nearest',inline:'nearest'})}return}
- if(a==='snd'){soundOn=!soundOn;try{localStorage.setItem(SK,soundOn?'1':'0')}catch(e){}if(soundOn){unlockAudio();chime()}renderNoteSheet();return}
+ if(a==='snd'){soundOn=!soundOn;try{localStorage.setItem(SK,soundOn?'1':'0')}catch(e){}if(soundOn)chime();renderNoteSheet();return}
  if(a==='start'){unlockAudio();S.notes.forEach(x=>{if(x.t&&x.t.run&&x!==n){x.t.acc+=Date.now()-x.t.run;x.t.run=null}});n.t=n.t||{acc:0,run:null};n.t.run=Date.now();commit();renderNoteSheet();return}
  if(a==='pause'){n.t.acc+=Date.now()-n.t.run;n.t.run=null;commit();renderNoteSheet();return}
  if(a==='reset'){n.t={acc:0,run:null};commit();renderNoteSheet();return}
@@ -618,12 +619,21 @@ async function pushNote(title,body){alertBar(title,body);try{navigator.vibrate&&
  if(!notifOn||notifState()!=='granted')return;
  try{const r=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(r)await r.showNotification(title,{body,icon:'icon-192.png',tag:title+'|'+body});else new Notification(title,{body})}catch(e){}}
 const SK='bacheca-suono';let soundOn=(()=>{try{return localStorage.getItem(SK)!=='0'}catch(e){return true}})();
-let actx=null;
-function unlockAudio(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume()}catch(e){}}
+let actx=null,snd=null;
+function wavURL(){const sr=22050,seq=[];[0,1].forEach(()=>{[880,1175,1568].forEach(f=>seq.push([f,.3]));seq.push([0,.45])});
+ const n=Math.floor(sr*seq.reduce((a,x)=>a+x[1],0)),buf=new ArrayBuffer(44+n*2),v=new DataView(buf),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+ w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+ let k=0;seq.forEach(([f,d])=>{const m=Math.floor(sr*d);for(let i=0;i<m&&k<n;i++,k++){const t=i/sr,env=f?Math.min(1,t/.01)*Math.exp(-t*7):0;v.setInt16(44+k*2,Math.round(Math.sin(2*Math.PI*f*t)*env*.8*32767),true)}});
+ return URL.createObjectURL(new Blob([buf],{type:'audio/wav'}))}
+function getSnd(){if(!snd){snd=new Audio(wavURL());snd.preload='auto';snd.volume=1}return snd}
+function unlockAudio(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+ try{const a=getSnd();if(!a._ok&&a.paused){a.muted=true;const p=a.play();if(p)p.then(()=>{if(a.muted){a.pause();a.currentTime=0;a.muted=false}a._ok=true}).catch(()=>{a.muted=false})}}catch(e){}}
 document.addEventListener('pointerdown',unlockAudio,{passive:true});
-function chime(){try{if(!actx)return;if(actx.state==='suspended')actx.resume();const t0=actx.currentTime+.05;
+function webChime(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();const t0=actx.currentTime+.05;
  [0,1.3].forEach(r=>[880,1175,1568].forEach((f,i)=>{const d=t0+r+i*.32,o=actx.createOscillator(),g=actx.createGain();o.type='sine';o.frequency.value=f;
   g.gain.setValueAtTime(.0001,d);g.gain.exponentialRampToValueAtTime(.4,d+.02);g.gain.exponentialRampToValueAtTime(.0001,d+.3);o.connect(g);g.connect(actx.destination);o.start(d);o.stop(d+.32)}))}catch(e){}}
+function chime(){try{try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}const a=getSnd();a.muted=false;a.currentTime=0;const p=a.play();
+ if(p)p.then(()=>{a._ok=true}).catch(()=>{webChime();toast('Il browser ha bloccato il suono: tocca lo schermo e riprova',false)})}catch(e){webChime()}}
 const fired=new Set();
 function checkAlerts(){const t=today(),d=new Date(),nm=d.getHours()*60+d.getMinutes(),lead=S.cal.rem||0;
  S.notes.forEach(n=>{if(n.done)return;
@@ -649,8 +659,8 @@ function renderNotif(){const st=notifState(),on=notifOn&&st==='granted';
  <div class="sfoot"><span></span><button class="btn pri" data-act="close">Fatto</button></div></div>`)}
 async function notifClick(b){
  if(b.dataset.rem!=null){S.cal.rem=+b.dataset.rem;save();renderNotif();return}
- if(b.dataset.act==='stog'){soundOn=!soundOn;try{localStorage.setItem(SK,soundOn?'1':'0')}catch(e){}if(soundOn){unlockAudio();chime()}renderNotif();return}
- if(b.dataset.act==='stest'){unlockAudio();chime();return}
+ if(b.dataset.act==='stog'){soundOn=!soundOn;try{localStorage.setItem(SK,soundOn?'1':'0')}catch(e){}if(soundOn)chime();renderNotif();return}
+ if(b.dataset.act==='stest'){chime();return}
  if(b.dataset.act==='ntest'){pushNote('Prova di avviso','Così ti avviserà la Bacheca del tempo');return}
  if(b.dataset.act==='ntog'){
   if(notifOn){notifOn=false}
