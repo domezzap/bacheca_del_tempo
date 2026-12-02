@@ -167,6 +167,11 @@ textarea.fld{min-height:70px;resize:vertical}
 .evl .no{color:var(--mute)}
 .msg{padding:10px 12px;border-radius:10px;background:light-dark(#fff4d6,#3a3320);font-size:14px}
 .msg.err{background:light-dark(#fde3e1,#3d2220)}
+.alerts{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:150;display:grid;gap:8px;width:min(440px,calc(100vw - 20px))}
+.alert{background:var(--acc);color:#111;border-radius:12px;padding:10px 6px 10px 14px;display:flex;gap:8px;align-items:flex-start;box-shadow:0 12px 30px -12px rgba(0,0,0,.5);font-size:15px}
+.alert div{flex:1}.alert b{display:block;font-size:16px}
+.alert button{width:36px;height:36px;border-radius:8px;display:grid;place-items:center;flex:none;color:#111}
+.tog:disabled{opacity:.5}
 .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 10px 10px 16px;border-radius:12px;display:none;gap:12px;align-items:center;z-index:200;font-size:15px;box-shadow:0 10px 30px -10px rgba(0,0,0,.5);max-width:calc(100vw - 24px)}
 .toast.on{display:flex}
 .toast{width:max-content}.toast span{flex:1}.toast button{flex:none}
@@ -203,6 +208,7 @@ textarea.fld{min-height:70px;resize:vertical}
 </main>
 <div class="ov" id="ov"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="dropbar" id="dropbar" aria-hidden="true"><div class="dz" data-tab="raccolta"><span>Raccolta<small>senza data</small></span></div><div class="dz" data-tab="oggi"><span>Oggi<small>programma</small></span></div><div class="dz" data-tab="domani"><span>Domani<small>programma</small></span></div><div class="dz" data-tab="archivio"><span>Archivio<small>metti da parte</small></span></div></div>
+<div class="alerts" id="alerts" aria-live="polite"></div>
 <div class="toast" id="toast"><span id="tmsg"></span><button id="tundo">Annulla</button></div>
 <script>
 {
@@ -229,9 +235,9 @@ const fmt=ms=>{const s=Math.floor(Math.abs(ms)/1000),h=Math.floor(s/3600),m=Math
 const elapsed=n=>n.t?(n.t.acc+(n.t.run?Date.now()-n.t.run:0)):0;
 
 const SAMPLE=['Referti ambulatorio disturbi cognitivi','Rinnovo piani terapeutici','Revisione manoscritto sulle lesioni della sostanza bianca','Slide per la lezione agli specializzandi','Day hospital: rivalutazioni neuropsicologiche','Commissioni e spesa','Idea: analisi traiettorie dei biomarcatori','Pittura del cancello in campagna','Corso ECM online sulle terapie anti-amiloide','Rinnovo assicurazione auto','Telefonata ai caregiver'];
-const blank=()=>({v:1,ts:0,day:today(),sample:false,cleaned:true,cap:{oggi:300,domani:300},cal:{from:'08:00',to:'20:00'},areas:[],notes:[]});
+const blank=()=>({v:1,ts:0,day:today(),sample:false,cleaned:true,cap:{oggi:300,domani:300},cal:{from:'08:00',to:'20:00',rem:10},areas:[],notes:[]});
 function clean(d){if(!d.cleaned){d.notes=d.notes.filter(n=>!SAMPLE.includes(n.title));d.areas=d.areas.filter(a=>a.name!=='Mattina in reparto');d.sample=false;d.cleaned=true;d.ts=Date.now()}
- d.cal=d.cal||{from:'08:00',to:'20:00'};d.cap=d.cap||{oggi:300,domani:300};return d}
+ d.cal=d.cal||{from:'08:00',to:'20:00'};if(d.cal.rem==null)d.cal.rem=10;d.cap=d.cap||{oggi:300,domani:300};return d}
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));return d&&Array.isArray(d.notes)?d:null}catch(e){return null}}
 let S=clean(load()||blank());
 let remote=null,rt=null,undoSnap=null,pendingToast='';
@@ -279,7 +285,7 @@ function renderMeter(){
   const ns=live(view),tot=ns.reduce((a,n)=>a+n.min,0),cap=(S.cap[view]??300),free=cap-tot,scale=Math.max(cap,tot);
   const segs=CATS.map(c=>{const v=ns.filter(n=>n.cat===c.k).reduce((a,n)=>a+n.min,0);return v?`<i style="width:${v/scale*100}%;background:${c.c}" title="${c.n}: ${v} min"></i>`:''}).join('');
   m.innerHTML=`<div class="big">${tot}<small>min</small></div>
-  <div class="mtxt">${view==='oggi'&&ns.length?`<span class="eta" id="eta">${etaText()}</span><br>`:''}Tempo programmato ${view==='oggi'?'oggi':'domani'} · ${ns.length} attività<br><b>${tot} min impegnati</b> · ${free>=0?`<b>${free} min disponibili</b>`:`<b class="neg">${-free} min oltre il disponibile</b>`} su <button class="capb" id="capb">${cap} min</button> <button class="btn sm calb" id="calb">Calendario</button></div>
+  <div class="mtxt">${view==='oggi'&&ns.length?`<span class="eta" id="eta">${etaText()}</span><br>`:''}Tempo programmato ${view==='oggi'?'oggi':'domani'} · ${ns.length} attività<br><b>${tot} min impegnati</b> · ${free>=0?`<b>${free} min disponibili</b>`:`<b class="neg">${-free} min oltre il disponibile</b>`} su <button class="capb" id="capb">${cap} min</button> <button class="btn sm calb" id="calb">Calendario</button><button class="btn sm calb" id="notb">Avvisi</button></div>
   <div class="bar">${segs}${tot>cap?`<span class="cap" style="left:${cap/scale*100}%"></span>`:''}</div>${leg}`;
  }else if(view==='raccolta'){
   const ns=live('raccolta'),tot=ns.reduce((a,n)=>a+n.min,0);
@@ -400,7 +406,7 @@ $('#stage').addEventListener('click',e=>{
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)setView(b.dataset.tab)});
 function setView(v){view=v;try{history.replaceState(null,'','#'+v)}catch(e){location.hash=v}render();wrap.scrollTo(0,0)}
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(ENVN[h]&&h!==view){view=h;render()}});
-$('#meter').addEventListener('click',e=>{if(e.target.closest('#capb'))openCap();if(e.target.closest('#calb'))openCal()});
+$('#meter').addEventListener('click',e=>{if(e.target.closest('#capb'))openCap();if(e.target.closest('#calb'))openCal();if(e.target.closest('#notb'))openNotif()});
 $('#zIn').onclick=()=>{zoom=Math.min(1.4,+(zoom+.1).toFixed(2));render()};
 $('#zOut').onclick=()=>{zoom=Math.max(.4,+(zoom-.1).toFixed(2));render()};
 $('#bAdd').onclick=()=>openNote(null);
@@ -465,6 +471,7 @@ sh.addEventListener('click',e=>{
  if(b.dataset.act==='close'){closeSheet();return}
  if(cur.type==='budget')return budgetClick(b);
  if(cur.type==='cal')return calClick(b);
+ if(cur.type==='notif')return notifClick(b);
  if(cur.type==='area'||cur.type==='cap'){if(b.dataset.cap){S.cap[view]=+b.dataset.cap;save();renderMeter();openCap()}if(b.dataset.act==='ok')closeSheet();return}
  const n=getN();if(!n)return;const a=b.dataset.act;
  if(b.dataset.cat){n.cat=b.dataset.cat;commit();renderNoteSheet();return}
@@ -574,19 +581,20 @@ function renderCal(){const c=cur;if(!c||c.type!=='cal')return;
   ${c.ev?`<div class="timer"><div class="tdisp" style="font-size:36px">${free} <small style="font-size:17px">min liberi</small></div><div class="tsub">tra le ${m2t(from)} e le ${m2t(to)}, tolti gli impegni</div><button class="btn" data-act="usefree" style="justify-self:start">Usa ${free} min come tempo disponibile</button></div>`:''}`
  :`<div class="msg">Qui il calendario non è collegato. Puoi scaricare il programma come file .ics e aprirlo con Google Calendar o il calendario del telefono.</div>`}
  <div><div class="lab">Programma proposto negli spazi liberi${already?` · ${already} già in calendario`:''}</div>${plh}</div>
+ <p class="tsub" style="margin:0">Promemoria negli eventi: <b>${S.cal.rem>0?S.cal.rem+' min prima':'nessuno'}</b> · si cambia da <b>Avvisi</b></p>
  ${c.made?`<div class="msg${c.made.err?' err':''}">${esc(c.made.msg)}</div>`:''}
  <div class="sfoot"><span></span>${mcp?`<button class="btn pri" data-act="mkev" ${fit.length&&c.ev&&!c.busy?'':'disabled'}>${c.busy?'Creazione…':`Crea ${fit.length} eventi in Google Calendar`}</button>`:`<button class="btn pri" data-act="ics" ${fit.length?'':'disabled'}>Scarica .ics (${fit.length})</button>`}</div></div>`);
 }
 async function makeEvents(){const c=cur;if(c.busy)return;const [from,to]=calWindow(c);
  const rows=plan(calOrder(c.env,c.date),freeSlots(c.ev?c.ev.busy:[],from,to)).filter(r=>r.start!=null);
  c.busy=true;c.made=null;renderCal();let ok=0;
- for(const r of rows){try{await mcp.callTool('Google Calendar','create_event',{summary:r.n.title,startTime:c.date+'T'+m2t(r.start)+':00',endTime:c.date+'T'+m2t(r.start+r.n.min)+':00',description:'Bacheca del tempo · '+CAT[r.n.cat].n+' · stima '+r.n.min+' min',colorId:CALCOL[r.n.cat]});r.n.cal=c.date;r.n.calAt=m2t(r.start);ok++;save()}
+ for(const r of rows){try{await mcp.callTool('Google Calendar','create_event',{summary:r.n.title,startTime:c.date+'T'+m2t(r.start)+':00',endTime:c.date+'T'+m2t(r.start+r.n.min)+':00',description:'Bacheca del tempo · '+CAT[r.n.cat].n+' · stima '+r.n.min+' min',colorId:CALCOL[r.n.cat],...(S.cal.rem>0?{overrideReminders:[{method:'popup',minutes:S.cal.rem}]}:{useDefaultReminders:false})});r.n.cal=c.date;r.n.calAt=m2t(r.start);ok++;save()}
   catch(e){c.made={err:true,msg:(ok?ok+' eventi creati, poi errore. ':'')+calErr(e)};break}}
  c.busy=false;if(!c.made)c.made={msg:ok+' eventi creati in Google Calendar.'};
  if(cur===c){if(ok){try{await mcp.invalidate('Google Calendar','list_events')}catch(e){}loadEv()}else renderCal()}render()}
 function icsText(date,rows){const d=date.replace(/-/g,''),t=m=>pad(Math.floor(m/60))+pad(m%60)+'00',e=x=>String(x).replace(/\\/g,'\\\\').replace(/[,;]/g,m=>'\\'+m).replace(/\n/g,'\\n');
  const st=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z',L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Bacheca del tempo//IT','CALSCALE:GREGORIAN'];
- rows.forEach(r=>L.push('BEGIN:VEVENT','UID:'+r.n.id+'-'+d+'@bacheca-del-tempo','DTSTAMP:'+st,'DTSTART:'+d+'T'+t(r.start),'DTEND:'+d+'T'+t(r.start+r.n.min),'SUMMARY:'+e(r.n.title),'DESCRIPTION:'+e('Bacheca del tempo · '+CAT[r.n.cat].n+' · stima '+r.n.min+' min'),'END:VEVENT'));
+ rows.forEach(r=>L.push('BEGIN:VEVENT','UID:'+r.n.id+'-'+d+'@bacheca-del-tempo','DTSTAMP:'+st,'DTSTART:'+d+'T'+t(r.start),'DTEND:'+d+'T'+t(r.start+r.n.min),'SUMMARY:'+e(r.n.title),'DESCRIPTION:'+e('Bacheca del tempo · '+CAT[r.n.cat].n+' · stima '+r.n.min+' min'),...(S.cal.rem>0?['BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+e(r.n.title),'TRIGGER:-PT'+S.cal.rem+'M','END:VALARM']:[]),'END:VEVENT'));
  L.push('END:VCALENDAR');return L.join('\r\n')}
 function calClick(b){const a=b.dataset.act,c=cur;
  if(a==='cload')return loadEv();
@@ -595,6 +603,45 @@ function calClick(b){const a=b.dataset.act,c=cur;
  if(a==='ics'){const [from,to]=calWindow(c);const rows=plan(calOrder(c.env,c.date),freeSlots([],from,to)).filter(r=>r.start!=null);
   const url=URL.createObjectURL(new Blob([icsText(c.date,rows)],{type:'text/calendar'}));const l=document.createElement('a');l.href=url;l.download='bacheca-'+c.date+'.ics';document.body.appendChild(l);l.click();setTimeout(()=>{URL.revokeObjectURL(url);l.remove()},2000)}
 }
+
+
+/* ---------- avvisi ---------- */
+const NK='bacheca-notif';
+let notifOn=(()=>{try{return localStorage.getItem(NK)==='1'}catch(e){return false}})();
+const notifState=()=>{try{return 'Notification' in window?Notification.permission:'na'}catch(e){return 'na'}};
+function alertBar(title,body){const box=$('#alerts');const el=document.createElement('div');el.className='alert';el.setAttribute('role','status');
+ const d=document.createElement('div'),b=document.createElement('b');b.textContent=title;d.appendChild(b);d.appendChild(document.createTextNode(body));
+ const x=document.createElement('button');x.setAttribute('aria-label','Chiudi');x.innerHTML=svgX;x.onclick=()=>el.remove();el.appendChild(d);el.appendChild(x);
+ box.prepend(el);while(box.children.length>3)box.lastElementChild.remove();setTimeout(()=>el.remove(),120000)}
+async function pushNote(title,body){alertBar(title,body);try{navigator.vibrate&&navigator.vibrate([120,60,120])}catch(e){}
+ if(!notifOn||notifState()!=='granted')return;
+ try{const r=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(r)await r.showNotification(title,{body,icon:'icon-192.png',tag:title+'|'+body});else new Notification(title,{body})}catch(e){}}
+const fired=new Set();
+function checkAlerts(){const t=today(),d=new Date(),nm=d.getHours()*60+d.getMinutes(),lead=S.cal.rem||0;
+ S.notes.forEach(n=>{if(n.done)return;
+  if(n.t&&n.t.run){const rem=n.min*6e4-elapsed(n),k=n.id+':est:'+n.min;if(rem<=0&&rem>-6000&&!fired.has(k)){fired.add(k);pushNote('Tempo stimato raggiunto',n.title+' · '+n.min+' min')}}
+  if(n.env==='oggi'&&n.cal===t&&n.calAt){const st=hm(n.calAt),k=n.id+':start:'+t+n.calAt;
+   if(nm>=st-lead&&nm<=st&&!fired.has(k)){fired.add(k);pushNote(nm<st?'Tra '+(st-nm)+' min':'Ora in programma',n.calAt+' · '+n.title)}}});
+ if(S.notifDay!==t){const due=S.notes.filter(n=>!n.done&&n.env!=='archivio'&&n.due&&n.due<=t);S.notifDay=t;save();
+  if(due.length){const td=due.filter(n=>n.due===t).length,ex=due.length-td;
+   pushNote([td?td+(td>1?' scadono oggi':' scade oggi'):'',ex?ex+(ex>1?' scadute':' scaduta'):''].filter(Boolean).join(' · '),due.slice(0,4).map(n=>n.title).join(' · ')+(due.length>4?' …':''))}}}
+function openNotif(){cur={type:'notif'};renderNotif()}
+function renderNotif(){const st=notifState(),on=notifOn&&st==='granted';
+ const lab=st==='na'?'Notifiche di sistema non disponibili qui':st==='denied'?'Bloccate: riattivale nelle impostazioni del browser':on?'Notifiche di sistema attive':'Attiva le notifiche di sistema';
+ openSheet(`<div class="shead" style="background:var(--acc)"><b style="font-size:21px;flex:1;padding-top:6px">Avvisi</b><button class="xbtn" data-act="close" aria-label="Chiudi">${svgX}</button></div>
+ <div class="sbody"><div><div class="lab">Promemoria negli eventi del calendario</div><div class="chips">${[0,5,10,15,30].map(m=>`<button class="chip" data-rem="${m}" aria-pressed="${(S.cal.rem??10)===m}">${m?m+' min prima':'Nessuno'}</button>`).join('')}</div>
+ <p class="tsub" style="margin:8px 0 0">Vale per le attività che metti in calendario dal tasto <b>Calendario</b>${mcp?' (Google Calendar)':' (file .ics)'}: l'avviso arriva dal calendario del telefono anche ad app chiusa. Non cambia gli eventi già creati.</p></div>
+ <div><div class="lab">Avvisi dell'app, solo mentre è aperta</div><button class="tog" data-act="ntog" aria-pressed="${on}" ${st==='na'||st==='denied'?'disabled':''}><i></i>${lab}</button>
+ <p class="tsub" style="margin:8px 0">Quando il timer raggiunge la durata stimata; all'ora delle attività messe in calendario, con lo stesso anticipo; una volta al giorno, per le attività in scadenza o scadute. L'avviso compare comunque in cima alla pagina, anche senza notifiche di sistema.</p>
+ <button class="btn sm" data-act="ntest">Prova un avviso</button></div>
+ <div class="sfoot"><span></span><button class="btn pri" data-act="close">Fatto</button></div></div>`)}
+async function notifClick(b){
+ if(b.dataset.rem!=null){S.cal.rem=+b.dataset.rem;save();renderNotif();return}
+ if(b.dataset.act==='ntest'){pushNote('Prova di avviso','Così ti avviserà la Bacheca del tempo');return}
+ if(b.dataset.act==='ntog'){
+  if(notifOn){notifOn=false}
+  else{let p=notifState();if(p==='default'){try{p=await Notification.requestPermission()}catch(e){p=notifState()}}notifOn=p==='granted';if(!notifOn)toast('Il browser non ha concesso le notifiche: restano gli avvisi nella pagina',false)}
+  try{localStorage.setItem(NK,notifOn?'1':'0')}catch(e){}renderNotif()}}
 
 /* ---------- timer & toast ---------- */
 function tick(){
@@ -605,7 +652,7 @@ function tick(){
  const et=$('#eta');if(et&&view==='oggi'){const h=etaText();if(et.innerHTML!==h)et.innerHTML=h}
  document.querySelectorAll('.note.running').forEach(el=>{const x=S.notes.find(q=>q.id===el.dataset.id);if(x)el.querySelector('.nfoot').textContent='In corso '+(x.min*6e4-elapsed(x)<0?'+':'')+fmt(x.min*6e4-elapsed(x))});
 }
-setInterval(tick,1000);
+setInterval(()=>{tick();try{checkAlerts()}catch(e){}},1000);
 let tt=null;
 function toast(msg,undo){$('#tmsg').textContent=msg;$('#tundo').style.display=undo&&undoSnap?'':'none';$('#toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('#toast').classList.remove('on'),5500)}
 $('#tundo').onclick=()=>{if(!undoSnap)return;S=JSON.parse(undoSnap);undoSnap=null;save();render();$('#toast').classList.remove('on')};
