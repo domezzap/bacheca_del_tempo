@@ -89,6 +89,7 @@ button{cursor:pointer;border:0;background:none}
 .dz small{display:block;font-weight:500;font-size:12.5px}
 .dz.drop{background:var(--acc);border-color:#d8c200;color:#111}
 .note.resizing{transform:none;z-index:50;transition:none}
+.nmin b{opacity:1;color:var(--nink)}
 .nmin{line-height:18px;font-size:13px;font-weight:700;opacity:.7;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ntitle{font-weight:600;font-size:15px;line-height:18px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--lines,3)}
 .nfoot{margin-top:auto;line-height:16px;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -295,16 +296,23 @@ function renderMeter(){
   m.innerHTML=`<div class="big">${d.length}<small>completate</small></div><div class="mtxt">Archivio: confronto tra tempo stimato e tempo reale.<br>Ogni attività completata dal timer finisce qui.</div>`;
  }
 }
-function etaText(){const ns=live('oggi');const rem=ns.reduce((a,n)=>a+Math.max(0,n.min*6e4-elapsed(n)),0);
- const run=ns.some(n=>n.t&&n.t.run),end=new Date(Date.now()+rem),em=end.getHours()*60+end.getMinutes(),hh=m2t(em);
- const next=dkey(end)!==today(),late=next||em>hm(S.cal.to);
- return `${run?'Al ritmo attuale':'Se inizi ora'} finisci ${next?'domani alle':'alle'} <b class="${late?'neg':''}">${hh}</b>`+(late?` <span class="neg">· oltre le ${esc(S.cal.to)}</span>`:'')+` <span>(restano ${Math.ceil(rem/6e4)} min)</span>`}
+function dayPlan(env){const d=new Date(),now=d.getHours()*60+d.getMinutes()+d.getSeconds()/60,ns=live(env);
+ const remM=n=>Math.max(0,n.min*6e4-elapsed(n))/6e4,isRun=n=>!!(n.t&&n.t.run);
+ const fx=ns.filter(n=>n.at).map(n=>{const a=isRun(n)?now:Math.max(hm(n.at),now);return{n,a,b:a+remM(n)}}).sort((x,y)=>x.a-y.a);
+ let F=ns.filter(n=>!n.at).reduce((a,n)=>a+remM(n),0),t=now,endF=now;
+ for(const f of fx){if(F<=0)break;const use=Math.min(Math.max(0,f.a-t),F);F-=use;t+=use;endF=t;if(F>0)t=Math.max(t,f.b)}
+ if(F>0){t+=F;endF=t}
+ const end=Math.max(endF,...fx.map(f=>f.b)),rem=ns.reduce((a,n)=>a+remM(n),0);
+ return{now,end,rem,next:fx.find(f=>!isRun(f.n)&&f.a>=now&&hm(f.n.at)>=Math.floor(now))}}
+function etaText(){const p=dayPlan('oggi'),ns=live('oggi'),run=ns.some(n=>n.t&&n.t.run);
+ const em=Math.ceil(p.end),next=em>=1440,hh=m2t(em%1440),late=next||em>hm(S.cal.to);
+ return `${run?'Al ritmo attuale':'Se inizi ora'} finisci ${next?'domani alle':'alle'} <b class="${late?'neg':''}">${hh}</b>`+(late?` <span class="neg">· oltre le ${esc(S.cal.to)}</span>`:'')+` <span>(restano ${Math.ceil(p.rem)} min${p.next?` · prossimo orario fisso ${esc(p.next.n.at)} ${esc(short(p.next.n.title))}`:''})</span>`}
 function noteHTML(n){
  const di=dueInfo(n),run=n.t&&n.t.run,w=nW(n.min),h=nH(n.min);
  const foot=run?'In corso '+fmt(n.min*6e4-elapsed(n)):(di?di.t:(elapsed(n)>0?'Svolti '+Math.round(elapsed(n)/6e4)+' min':(n.cal&&n.cal>=today()&&n.calAt?'In calendario '+(n.cal===today()?'':dfmt(n.cal)+' ')+n.calAt:'')));
  const lines=lineN(h,foot);
  return `<div class="note${di&&di.c?' '+di.c:''}${run?' running':''}" data-id="${esc(n.id)}" style="left:${n.x}px;top:${n.y}px;width:${w}px;height:${h}px;--c:${CAT[n.cat]?CAT[n.cat].c:'#eee'};--r:${rot(n.id)}deg;--lines:${lines}">
- ${n.urgent?'<span class="pin" title="Urgente"></span>':''}<span class="nmin">${n.min} min</span><div class="ntitle">${esc(n.title)||'<i>Senza titolo</i>'}</div><div class="nfoot">${esc(foot)}</div><div class="nrs" data-rs title="Trascina per cambiare la durata"></div></div>`;
+ ${n.urgent?'<span class="pin" title="Urgente"></span>':''}<span class="nmin">${n.min} min${n.at?` · <b>ore ${esc(n.at)}</b>`:''}</span><div class="ntitle">${esc(n.title)||'<i>Senza titolo</i>'}</div><div class="nfoot">${esc(foot)}</div><div class="nrs" data-rs title="Trascina per cambiare la durata"></div></div>`;
 }
 const lineN=(h,foot)=>Math.max(1,Math.floor((h-51-(foot?19:0))/18));
 const svgPen='<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10.5 2.5l3 3L5 14H2v-3z"/></svg>';
@@ -372,7 +380,7 @@ document.addEventListener('pointermove',e=>{
   const t=document.elementFromPoint(e.clientX,e.clientY);const tab=t&&t.closest&&t.closest('[data-tab]');
   document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('drop',b===tab&&b.dataset.tab!==view));drag.tab=tab&&tab.dataset.tab!==view?tab.dataset.tab:null;}
  else if(drag.k==='size'){const m=Math.min(480,Math.max(5,Math.round((drag.m0+(p.y-drag.sy)/PPM)/5)*5));drag.n.min=m;
-  drag.el.style.width=nW(m)+'px';drag.el.style.height=nH(m)+'px';drag.el.style.setProperty('--lines',lineN(nH(m),drag.el.querySelector('.nfoot').textContent));drag.el.querySelector('.nmin').textContent=m+' min';}
+  drag.el.style.width=nW(m)+'px';drag.el.style.height=nH(m)+'px';drag.el.style.setProperty('--lines',lineN(nH(m),drag.el.querySelector('.nfoot').textContent));drag.el.querySelector('.nmin').innerHTML=m+' min'+(drag.n.at?' · <b>ore '+esc(drag.n.at)+'</b>':'');}
  else if(drag.k==='area'){const nx=Math.max(0,p.x-drag.gx),ny=Math.max(0,p.y-drag.gy),dx=nx-drag.a.x,dy=ny-drag.a.y;drag.el.style.left=nx+'px';drag.el.style.top=ny+'px';
   drag.kids.forEach(k=>{if(k.el){k.el.style.left=k.x+dx+'px';k.el.style.top=k.y+dy+'px'}});drag.dx=dx;drag.dy=dy;}
  else if(drag.k==='asize'){drag.w=Math.max(180,drag.w0+p.x-drag.sx);drag.h=Math.max(110,drag.h0+p.y-drag.sy);drag.el.style.width=drag.w+'px';drag.el.style.height=drag.h+'px';}
@@ -445,6 +453,7 @@ function renderNoteSheet(focus){
  <div class="sbody">${timer}
  <div><div class="lab">Categoria</div><div class="chips">${CATS.map(k=>`<button class="chip" data-cat="${k.k}" aria-pressed="${n.cat===k.k}" title="${k.s}"><em style="background:${k.c}"></em>${k.n}</button>`).join('')}</div></div>
  <div><div class="lab">Durata stimata (min) · cambia anche trascinando il bordo inferiore del post-it</div><div class="step"><button class="btn" data-act="minus" aria-label="Meno 5">−</button><input id="f-min" type="number" inputmode="numeric" min="5" max="480" step="5" value="${n.min}"><button class="btn" data-act="plus" aria-label="Più 5">+</button>${[15,30,45,60,90,120].map(m=>`<button class="chip" data-min="${m}" aria-pressed="${n.min===m}">${m}</button>`).join('')}</div></div>
+ <div><div class="lab">Ora di inizio fissa (facoltativa)</div><div style="display:flex;gap:6px;max-width:280px"><input class="fld" id="f-at" type="time" step="300" value="${esc(n.at||'')}">${n.at?`<button class="btn" data-act="noat" aria-label="Togli orario">${svgX}</button>`:''}</div><p class="tsub" style="margin:6px 0 0">Per visite, riunioni, appuntamenti: la fine prevista e il calendario le mettono a quell'ora, le altre attività riempiono gli spazi intorno.</p></div>
  <div class="row2"><button class="tog" data-act="urgent" aria-pressed="${!!n.urgent}"><i></i>Urgente</button><div><div class="lab">Scadenza</div><div style="display:flex;gap:6px"><input class="fld" id="f-due" type="date" value="${esc(n.due)}">${n.due?`<button class="btn" data-act="nodue" aria-label="Togli scadenza">${svgX}</button>`:''}</div></div></div>
  <div><div class="lab">Dove</div><div class="chips">${ENVS.map(([k,l])=>`<button class="chip" data-env="${k}" aria-pressed="${n.env===k}">${l}</button>`).join('')}</div></div>
  <div><div class="lab">Note</div><textarea class="fld" id="f-notes" placeholder="Dettagli, riferimenti, cosa serve">${esc(n.notes)}</textarea></div>
@@ -464,7 +473,8 @@ sh.addEventListener('input',e=>{
  if(cur&&cur.type==='area'&&e.target.id==='a-name'){cur.a.name=e.target.value;save()}
  if(cur&&cur.type==='cap'&&e.target.id==='c-min'){const v=parseInt(e.target.value,10);if(v>0){S.cap[view]=v;save();renderMeter()}}
 });
-sh.addEventListener('change',e=>{if(cur&&cur.type==='cal'&&(e.target.id==='cf'||e.target.id==='ct')){S.cal[e.target.id==='cf'?'from':'to']=e.target.value||S.cal.from;save();renderCal();return}
+sh.addEventListener('change',e=>{if(cur&&cur.type==='note'&&e.target.id==='f-at'){const n=getN();if(n){n.at=e.target.value||'';commit();renderNoteSheet()}return}
+ if(cur&&cur.type==='cal'&&(e.target.id==='cf'||e.target.id==='ct')){S.cal[e.target.id==='cf'?'from':'to']=e.target.value||S.cal.from;save();renderCal();return}
  const n=getN();if(n&&e.target.id==='f-due'){n.due=e.target.value;commit();renderNoteSheet()}
  if(cur&&cur.type==='budget'&&e.target.dataset.bp){const id=e.target.dataset.bp;e.target.checked?cur.pick.add(id):cur.pick.delete(id);renderBudget()}});
 sh.addEventListener('click',e=>{
@@ -481,6 +491,7 @@ sh.addEventListener('click',e=>{
  if(a==='minus'||a==='plus'){n.min=Math.min(480,Math.max(5,Math.round(n.min/5)*5+(a==='plus'?5:-5)));commit();renderNoteSheet();return}
  if(a==='urgent'){n.urgent=!n.urgent;commit();renderNoteSheet();return}
  if(a==='nodue'){n.due='';commit();renderNoteSheet();return}
+ if(a==='noat'){n.at='';commit();renderNoteSheet();return}
  if(a==='add'){if(!n.title.trim()){$('#f-title').focus();$('#f-title').placeholder='Scrivi almeno un titolo';return}
   if(n.env!=='archivio'){const p=freeSpot(n.env,nW(n.min),nH(n.min));n.x=p.x;n.y=p.y}S.notes.push(n);save();const env=n.env;closeSheet();
   if(env!==view&&env!=='archivio')toast(`Aggiunta in ${ENVN[env]}`,false);else{const el=board.querySelector(`.note[data-id="${CSS.escape(n.id)}"]`);el&&el.scrollIntoView({block:'nearest',inline:'nearest'})}return}
@@ -556,6 +567,9 @@ function freeSlots(busy,from,to){let sl=from<to?[[from,to]]:[];
  busy.forEach(({a,b})=>{sl=sl.flatMap(([x,y])=>b<=x||a>=y?[[x,y]]:[[x,Math.max(x,a)],[Math.min(y,b),y]].filter(([p,q])=>q-p>=5))});return sl}
 function calOrder(env,date){const pr=n=>{const d=dueInfo(n);return (d&&d.c==='overdue'?0:2)+(n.urgent?0:1)+(n.due===date?0:1)};
  return live(env).filter(n=>n.cal!==date).sort((a,b)=>pr(a)-pr(b)||a.y-b.y||a.x-b.x)}
+function planRows(env,date,busy,from,to){const todo=calOrder(env,date),fixAll=live(env).filter(n=>n.at).map(n=>({a:hm(n.at),b:hm(n.at)+n.min}));
+ const flex=plan(todo.filter(n=>!n.at),freeSlots(busy.concat(fixAll),from,to));
+ return todo.filter(n=>n.at).map(n=>({n,start:hm(n.at),fixed:true})).concat(flex).sort((x,y)=>(x.start??1e9)-(y.start??1e9))}
 function plan(notes,slots){const sl=slots.map(x=>[...x]);return notes.map(n=>{const i=sl.findIndex(([p,q])=>q-p>=n.min);if(i<0)return{n,start:null};const st=sl[i][0];sl[i][0]+=n.min;return{n,start:st}})}
 function calErr(e){const c=e&&e.code;
  if(c==='server_not_connected'||c==='selection_required'||c==='server_not_found')return 'Google Calendar non è collegato a Claude: aggiungilo da claude.ai, Impostazioni → Connettori.';
@@ -573,9 +587,9 @@ async function loadEv(){const c=cur;c.busyLoad=true;c.err='';renderCal();
 function calWindow(c){let from=hm(S.cal.from),to=hm(S.cal.to);if(c.date===today()){const d=new Date(),nm=Math.ceil((d.getHours()*60+d.getMinutes())/5)*5;from=Math.max(from,nm)}return[from,Math.min(to,1435)]}
 function renderCal(){const c=cur;if(!c||c.type!=='cal')return;
  const [from,to]=calWindow(c),busy=c.ev?c.ev.busy:[],slots=freeSlots(busy,from,to),free=slots.reduce((a,[p,q])=>a+q-p,0);
- const rows=plan(calOrder(c.env,c.date),slots),fit=rows.filter(r=>r.start!=null),already=live(c.env).filter(n=>n.cal===c.date).length;
+ const rows=planRows(c.env,c.date,busy,from,to),fit=rows.filter(r=>r.start!=null),already=live(c.env).filter(n=>n.cal===c.date).length;
  const evh=c.ev?(c.ev.busy.length||c.ev.all.length?`<div class="evl">${c.ev.all.map(t=>`<div><b>giornata</b><span>${esc(t)}</span></div>`).join('')}${c.ev.busy.map(x=>`<div><b>${m2t(x.a)}–${m2t(Math.min(x.b,1439))}</b><span>${esc(x.title)}</span></div>`).join('')}</div>`:'<p class="tsub" style="margin:0">Nessun impegno in calendario.</p>'):'';
- const plh=rows.length?`<div class="evl">${rows.map(r=>`<div${r.start==null?' class="no"':''}><b>${r.start==null?'non entra':m2t(r.start)+'–'+m2t(r.start+r.n.min)}</b><span><span class="sw" style="background:${CAT[r.n.cat].c}"></span>${esc(r.n.title)}</span></div>`).join('')}</div>`:`<p class="tsub" style="margin:0">${already?'Tutte le attività sono già in calendario.':'Nessuna attività da pianificare.'}</p>`;
+ const plh=rows.length?`<div class="evl">${rows.map(r=>`<div${r.start==null?' class="no"':''}><b>${r.start==null?'non entra':m2t(r.start)+'–'+m2t(Math.min(r.start+r.n.min,1439))+(r.fixed?' fisso':'')}</b><span><span class="sw" style="background:${CAT[r.n.cat].c}"></span>${esc(r.n.title)}</span></div>`).join('')}</div>`:`<p class="tsub" style="margin:0">${already?'Tutte le attività sono già in calendario.':'Nessuna attività da pianificare.'}</p>`;
  openSheet(`<div class="shead" style="background:var(--soft);color:var(--ink)"><b style="font-size:20px;flex:1;padding-top:6px">Calendario · ${ENVN[c.env]} ${dfmt(c.date)}</b><button class="xbtn" data-act="close" aria-label="Chiudi" style="color:var(--ink)">${svgX}</button></div>
  <div class="sbody">
  <div class="row2"><div><div class="lab">Inizio giornata</div><input class="fld" id="cf" type="time" step="300" value="${esc(S.cal.from)}"></div><div><div class="lab">Fine giornata</div><input class="fld" id="ct" type="time" step="300" value="${esc(S.cal.to)}"></div></div>
@@ -588,9 +602,9 @@ function renderCal(){const c=cur;if(!c||c.type!=='cal')return;
  <div class="sfoot"><span></span>${mcp?`<button class="btn pri" data-act="mkev" ${fit.length&&c.ev&&!c.busy?'':'disabled'}>${c.busy?'Creazione…':`Crea ${fit.length} eventi in Google Calendar`}</button>`:`<button class="btn pri" data-act="ics" ${fit.length?'':'disabled'}>Scarica .ics (${fit.length})</button>`}</div></div>`);
 }
 async function makeEvents(){const c=cur;if(c.busy)return;const [from,to]=calWindow(c);
- const rows=plan(calOrder(c.env,c.date),freeSlots(c.ev?c.ev.busy:[],from,to)).filter(r=>r.start!=null);
+ const rows=planRows(c.env,c.date,c.ev?c.ev.busy:[],from,to).filter(r=>r.start!=null);
  c.busy=true;c.made=null;renderCal();let ok=0;
- for(const r of rows){try{await mcp.callTool('Google Calendar','create_event',{summary:r.n.title,startTime:c.date+'T'+m2t(r.start)+':00',endTime:c.date+'T'+m2t(r.start+r.n.min)+':00',description:'Bacheca del tempo · '+CAT[r.n.cat].n+' · stima '+r.n.min+' min',colorId:CALCOL[r.n.cat],...(S.cal.rem>0?{overrideReminders:[{method:'popup',minutes:S.cal.rem}]}:{useDefaultReminders:false})});r.n.cal=c.date;r.n.calAt=m2t(r.start);ok++;save()}
+ for(const r of rows){try{await mcp.callTool('Google Calendar','create_event',{summary:r.n.title,startTime:c.date+'T'+m2t(r.start)+':00',endTime:c.date+'T'+m2t(Math.min(r.start+r.n.min,1439))+':00',description:'Bacheca del tempo · '+CAT[r.n.cat].n+' · stima '+r.n.min+' min',colorId:CALCOL[r.n.cat],...(S.cal.rem>0?{overrideReminders:[{method:'popup',minutes:S.cal.rem}]}:{useDefaultReminders:false})});r.n.cal=c.date;r.n.calAt=m2t(r.start);ok++;save()}
   catch(e){c.made={err:true,msg:(ok?ok+' eventi creati, poi errore. ':'')+calErr(e)};break}}
  c.busy=false;if(!c.made)c.made={msg:ok+' eventi creati in Google Calendar.'};
  if(cur===c){if(ok){try{await mcp.invalidate('Google Calendar','list_events')}catch(e){}loadEv()}else renderCal()}render()}
@@ -602,7 +616,7 @@ function calClick(b){const a=b.dataset.act,c=cur;
  if(a==='cload')return loadEv();
  if(a==='usefree'){const [from,to]=calWindow(c);S.cap[c.env]=freeSlots(c.ev.busy,from,to).reduce((x,[p,q])=>x+q-p,0)||0;save();render();toast(`Tempo disponibile ${c.env==='oggi'?'oggi':'domani'}: ${S.cap[c.env]} min`,false);renderCal();return}
  if(a==='mkev')return makeEvents();
- if(a==='ics'){const [from,to]=calWindow(c);const rows=plan(calOrder(c.env,c.date),freeSlots([],from,to)).filter(r=>r.start!=null);
+ if(a==='ics'){const [from,to]=calWindow(c);const rows=planRows(c.env,c.date,[],from,to).filter(r=>r.start!=null);
   const url=URL.createObjectURL(new Blob([icsText(c.date,rows)],{type:'text/calendar'}));const l=document.createElement('a');l.href=url;l.download='bacheca-'+c.date+'.ics';document.body.appendChild(l);l.click();setTimeout(()=>{URL.revokeObjectURL(url);l.remove()},2000)}
 }
 
@@ -638,8 +652,9 @@ const fired=new Set();
 function checkAlerts(){const t=today(),d=new Date(),nm=d.getHours()*60+d.getMinutes(),lead=S.cal.rem||0;
  S.notes.forEach(n=>{if(n.done)return;
   if(n.t&&n.t.run){const rem=n.min*6e4-elapsed(n),k=n.id+':est:'+n.min;if(rem<=0&&rem>-6000&&!fired.has(k)){fired.add(k);if(soundOn)chime();pushNote('Tempo stimato raggiunto',n.title+' · '+n.min+' min')}}
-  if(n.env==='oggi'&&n.cal===t&&n.calAt){const st=hm(n.calAt),k=n.id+':start:'+t+n.calAt;
-   if(nm>=st-lead&&nm<=st&&!fired.has(k)){fired.add(k);pushNote(nm<st?'Tra '+(st-nm)+' min':'Ora in programma',n.calAt+' · '+n.title)}}});
+  const at=n.env==='oggi'&&!(n.t&&n.t.run)?(n.at||(n.cal===t&&n.calAt)):'';
+  if(at){const st=hm(at),k=n.id+':start:'+t+at;
+   if(nm>=st-lead&&nm<=st&&!fired.has(k)){fired.add(k);if(soundOn)chime();pushNote(nm<st?'Tra '+(st-nm)+' min':'Ora in programma',at+' · '+n.title)}}});
  if(S.notifDay!==t){const due=S.notes.filter(n=>!n.done&&n.env!=='archivio'&&n.due&&n.due<=t);S.notifDay=t;save();
   if(due.length){const td=due.filter(n=>n.due===t).length,ex=due.length-td;
    pushNote([td?td+(td>1?' scadono oggi':' scade oggi'):'',ex?ex+(ex>1?' scadute':' scaduta'):''].filter(Boolean).join(' · '),due.slice(0,4).map(n=>n.title).join(' · ')+(due.length>4?' …':''))}}}
