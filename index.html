@@ -421,10 +421,17 @@ $('#zOut').onclick=()=>{zoom=Math.max(.4,+(zoom-.1).toFixed(2));render()};
 $('#bAdd').onclick=()=>openNote(null);
 $('#bBudget').onclick=()=>openBudget();
 $('#bArea').onclick=()=>{const p=freeSpot(view,320,220);const a={id:uid(),env:view,name:'Nuova area',x:p.x,y:p.y,w:320,h:220};S.areas.push(a);save();render();openArea(a,true)};
-$('#bTidy').onclick=()=>{undoSnap=JSON.stringify(S);const as=S.areas.filter(a=>a.env===view);
+$('#bTidy').onclick=()=>{undoSnap=JSON.stringify(S);const as=S.areas.filter(a=>a.env===view),day=view==='oggi'||view==='domani';
  const free=live(view).filter(n=>!as.some(a=>inArea(n,a)));const pr=n=>(dueInfo(n)&&dueInfo(n).c?0:1)+(n.urgent?0:1);
- free.sort((a,b)=>pr(a)-pr(b)||CATS.findIndex(c=>c.k===a.cat)-CATS.findIndex(c=>c.k===b.cat)||b.min-a.min);
- free.forEach(n=>n.x=-9999);free.forEach(n=>{const p=freeSpot(view,nW(n.min),nH(n.min),n.id);n.x=p.x;n.y=p.y});save();render();toast('Post-it riordinati: urgenze prima, poi per categoria',true)};
+ free.sort((a,b)=>{const fa=day&&a.at?0:1,fb=day&&b.at?0:1;if(fa!==fb)return fa-fb;if(!fa)return a.at<b.at?-1:a.at>b.at?1:0;
+  return pr(a)-pr(b)||CATS.findIndex(c=>c.k===a.cat)-CATS.findIndex(c=>c.k===b.cat)||b.min-a.min});
+ const G=16,H=wrap.clientWidth/zoom<560?1e6:Math.max(420,wrap.clientHeight/zoom-24),hitA=r=>as.find(a=>hit(a,r,G/2));
+ let x=20,y=20,cw=0;
+ for(const n of free){const w=nW(n.min),h=nH(n.min);let guard=0;
+  while(guard++<60){if(y>20&&y+h>H){x+=cw+G;y=20;cw=0;continue}const a=hitA({x,y,w,h});if(!a)break;
+   if(a.y+a.h+G+h<=H||y===20&&a.y<=20){y=a.y+a.h+G;if(y+h>H&&y>20){x=Math.max(x+cw+G,a.x+a.w+G);y=20;cw=0}}else{x=Math.max(x+cw+G,a.x+a.w+G);y=20;cw=0}}
+  n.x=Math.round(x);n.y=Math.round(y);y+=h+G;cw=Math.max(cw,w)}
+ save();render();wrap.scrollTo(0,0);toast(day&&free.some(n=>n.at)?'Riordinati dall\'alto in basso: prima gli orari fissi, poi urgenze e categorie':'Riordinati dall\'alto in basso: urgenze prima, poi per categoria',true)};
 addEventListener('resize',()=>{if(view!=='archivio')sizeBoard()});
 
 /* ---------- schede ---------- */
