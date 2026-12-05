@@ -20,7 +20,7 @@
 :root{color-scheme:light dark;
 --bg:light-dark(#ffffff,#161615);--ink:light-dark(#151514,#ecebe6);--mute:light-dark(#66655f,#a3a29b);
 --line:light-dark(#dddcd6,#34342f);--board:light-dark(#e4e3dd,#1c1c1a);--dot:light-dark(#cbcac2,#2e2e2a);
---panel:light-dark(#ffffff,#222220);--soft:light-dark(#f1f0ec,#2a2a27);--acc:#ffe600;--red:#e0332a;--nink:#1b1b19}
+--panel:light-dark(#ffffff,#222220);--soft:light-dark(#f1f0ec,#2a2a27);--acc:#ffe600;--navy:light-dark(#1b3a5c,#2c5d92);--navy2:light-dark(#244b75,#3a6ea6);--red:#e0332a;--nink:#1b1b19}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
@@ -39,7 +39,8 @@ button{cursor:pointer;border:0;background:none}
 .acts{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
 .btn{min-height:42px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-weight:600;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
 .btn:hover{border-color:var(--mute)}
-.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.pri{background:var(--navy);color:#fff;border-color:var(--navy)}
+.btn.pri:hover{background:var(--navy2);border-color:var(--navy2)}
 .btn.yel{background:var(--acc);color:#111;border-color:#d8c200}
 .btn.sm{min-height:36px;padding:5px 10px;font-size:14px}
 .mo{display:none}
@@ -133,7 +134,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:now
 .lab{font-size:13px;font-weight:600;color:var(--mute);margin-bottom:6px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{min-height:38px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
-.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip[aria-pressed=true]{background:var(--navy);color:#fff;border-color:var(--navy)}
 .chip em{width:11px;height:11px;border-radius:50%;display:inline-block}
 .step{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .step input{width:84px;min-height:42px;text-align:center;font-size:18px;font-weight:700;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
