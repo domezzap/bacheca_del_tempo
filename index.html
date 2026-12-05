@@ -470,7 +470,7 @@ function renderNoteSheet(focus){
  let timer='';
  if(!isNew&&!n.done){const el=elapsed(n),run=n.t&&n.t.run;
   timer=`<div class="timer"><div class="tdisp" id="tdisp"></div><div class="tbar" id="tbar"><i></i></div><div class="tsub" id="tsub"></div>
-  <div class="tbtns">${run?'<button class="btn" data-act="pause">PAUSA</button>':`<button class="btn yel" data-act="start">${el>0?'RIPRENDI':'INIZIA'}</button>`}<button class="btn pri" data-act="complete">COMPLETA</button><button class="btn" data-act="close" title="Chiudi la scheda: il timer continua">FATTO</button></div>
+  <div class="tbtns">${run?'<button class="btn" data-act="pause">PAUSA</button>':`<button class="btn yel" data-act="start">${el>0?'RIPRENDI':'INIZIA'}</button>`}<button class="btn" data-act="complete">COMPLETA</button><button class="btn pri" data-act="close" title="Chiudi la scheda: il timer continua">FATTO</button></div>
   <div class="tbtns" style="align-items:center"><button class="tog" data-act="snd" aria-pressed="${soundOn}" style="flex:1;min-height:40px"><i></i>Suono alla fine</button>${el>0&&!run?'<button class="btn sm" data-act="reset">Azzera il timer</button>':''}</div></div>`}
  if(n.done){const d=n.actual!=null?n.actual-n.min:null;
   timer=`<div class="timer"><div class="tsub">Completata il ${n.doneAt?dfmt(dkey(new Date(n.doneAt))):''}</div><div class="row2"><div><div class="lab">Stimato</div><div class="tdisp" style="font-size:34px">${n.min} min</div></div><div><div class="lab">Reale (min)</div><input class="fld" id="f-act" type="number" min="0" inputmode="numeric" value="${n.actual??''}" placeholder="non misurato"></div></div>
