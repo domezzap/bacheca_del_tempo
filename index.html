@@ -444,10 +444,10 @@ function buildColumns(cols,msg){undoSnap=JSON.stringify(S);
  let my=bottom+40;man.forEach(a=>{const dx=20-a.x,dy=my-a.y;(inMan.get(a.id)||[]).forEach(n=>{n.x+=dx;n.y+=dy});a.x=20;a.y=my;my+=a.h+24});
  save();render();wrap.scrollTo(0,0);toast(msg,true)}
 $('#bTidy').onclick=()=>{
- if(view==='oggi'||view==='domani'){const st=seqStarts(view),d=new Date(),nowM=view==='oggi'?d.getHours()*60+d.getMinutes():0;
-  const ord=(a,b)=>(isRun(b)-isRun(a))||(isHot(b)-isHot(a))||(st.get(a.id)-st.get(b.id));
-  const runBand=bandOf(nowM),cols=BANDS.map(([name,a,b],i)=>({name,keep:b>nowM,notes:live(view).filter(n=>(isRun(n)?runBand:bandOf(st.get(n.id)))===i).sort(ord)}));
-  buildColumns(cols,'Colonne Mattina, Pomeriggio e Sera: in cima quelle in corso, poi le urgenti, poi in ordine di orario')}
+ if(view==='oggi'||view==='domani'){const ci=n=>CATS.findIndex(c=>c.k===n.cat),due=n=>n.due||'9999';
+  const ord=(a,b)=>(isRun(b)-isRun(a))||((a.at?0:1)-(b.at?0:1))||(a.at&&b.at?(a.at<b.at?-1:a.at>b.at?1:0):0)||(due(a)<due(b)?-1:due(a)>due(b)?1:0)||ci(a)-ci(b)||b.min-a.min;
+  const ns=live(view),top=n=>isRun(n)||isHot(n);
+  buildColumns([{name:'In evidenza',keep:true,notes:ns.filter(top).sort(ord)},{name:'Altre attività',keep:true,notes:ns.filter(n=>!top(n)).sort(ord)}],'In evidenza: in corso e urgenti. In ogni colonna prima gli orari fissi, in ordine di orario')}
  else if(view==='raccolta'){const ord=(a,b)=>(isRun(b)-isRun(a))||(isHot(b)-isHot(a))||((a.due||'9')<(b.due||'9')?-1:(a.due||'9')>(b.due||'9')?1:0)||b.min-a.min;
   buildColumns(CATS.map(c=>({name:c.n,notes:live('raccolta').filter(n=>n.cat===c.k).sort(ord)})),'Una colonna per categoria: in cima quelle in corso, poi urgenti e scadenze')}};
 function bandOf(m){return m<780?0:m<1080?1:2}
