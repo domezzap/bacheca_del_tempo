@@ -172,8 +172,8 @@ textarea.fld{min-height:70px;resize:vertical}
 .msg.err{background:light-dark(#fde3e1,#3d2220)}
 .alerts{position:fixed;bottom:calc(74px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:150;display:grid;gap:8px;width:min(440px,calc(100vw - 20px))}
 .alert{background:var(--acc);color:#111;border-radius:12px;padding:10px 6px 10px 14px;display:flex;gap:8px;align-items:flex-start;box-shadow:0 12px 30px -12px rgba(0,0,0,.5);font-size:15px}
-.alert div{flex:1}.alert b{display:block;font-size:16px}
-.alert button{width:36px;height:36px;border-radius:8px;display:grid;place-items:center;flex:none;color:#111}
+.alert div{flex:1}.aacts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.aacts .btn{background:#fff;color:#111;border-color:rgba(0,0,0,.2)}.aacts .btn.pri{background:var(--navy);color:#fff;border-color:var(--navy)}.alert b{display:block;font-size:16px}
+.alert>button{width:36px;height:36px;border-radius:8px;display:grid;place-items:center;flex:none;color:#111}
 .tog:disabled{opacity:.5}
 .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 10px 10px 16px;border-radius:12px;display:none;gap:12px;align-items:center;z-index:200;font-size:15px;box-shadow:0 10px 30px -10px rgba(0,0,0,.5);max-width:calc(100vw - 24px)}
 .toast.on{display:flex}
@@ -302,8 +302,8 @@ function renderMeter(){
 }
 function dayPlan(env){const d=new Date(),now=d.getHours()*60+d.getMinutes()+d.getSeconds()/60,ns=live(env);
  const remM=n=>Math.max(0,n.min*6e4-elapsed(n))/6e4,isRun=n=>!!(n.t&&n.t.run);
- const fx=ns.filter(n=>n.at).map(n=>{const a=isRun(n)?now:Math.max(hm(n.at),now);return{n,a,b:a+remM(n)}}).sort((x,y)=>x.a-y.a);
- let F=ns.filter(n=>!n.at).reduce((a,n)=>a+remM(n),0),t=now,endF=now;
+ const fixd=n=>n.at&&n.defer!==today(),fx=ns.filter(fixd).map(n=>{const a=isRun(n)?now:Math.max(hm(n.at),now);return{n,a,b:a+remM(n)}}).sort((x,y)=>x.a-y.a);
+ let F=ns.filter(n=>!fixd(n)).reduce((a,n)=>a+remM(n),0),t=now,endF=now;
  for(const f of fx){if(F<=0)break;const use=Math.min(Math.max(0,f.a-t),F);F-=use;t+=use;endF=t;if(F>0)t=Math.max(t,f.b)}
  if(F>0){t+=F;endF=t}
  const end=Math.max(endF,...fx.map(f=>f.b)),rem=ns.reduce((a,n)=>a+remM(n),0);
@@ -596,8 +596,9 @@ function freeSlots(busy,from,to){let sl=from<to?[[from,to]]:[];
  busy.forEach(({a,b})=>{sl=sl.flatMap(([x,y])=>b<=x||a>=y?[[x,y]]:[[x,Math.max(x,a)],[Math.min(y,b),y]].filter(([p,q])=>q-p>=5))});return sl}
 const calLen=n=>Math.max(5,Math.ceil(Math.max(0,n.min*6e4-elapsed(n))/6e4/5)*5);
 function calOrder(env,date){const due=n=>n.due||'9999';
- return live(env).filter(n=>n.cal!==date).sort((a,b)=>(isRun(b)-isRun(a))||(isHot(b)-isHot(a))||(due(a)<due(b)?-1:due(a)>due(b)?1:0)||a.y-b.y||a.x-b.x)}
-function planRows(env,date,busy,from,to){const todo=calOrder(env,date),fixed=n=>n.at&&!isRun(n);
+ const df=n=>n.defer===today()&&date===today()?1:0;
+ return live(env).filter(n=>n.cal!==date).sort((a,b)=>(isRun(b)-isRun(a))||(df(b)-df(a))||(isHot(b)-isHot(a))||(due(a)<due(b)?-1:due(a)>due(b)?1:0)||a.y-b.y||a.x-b.x)}
+function planRows(env,date,busy,from,to){const todo=calOrder(env,date),fixed=n=>n.at&&!isRun(n)&&!(n.defer===today()&&date===today());
  const fixAll=live(env).filter(fixed).map(n=>({a:hm(n.at),b:hm(n.at)+calLen(n)}));
  const flex=plan(todo.filter(n=>!fixed(n)),freeSlots(busy.concat(fixAll),from,to));
  return todo.filter(fixed).map(n=>({n,start:hm(n.at),len:calLen(n),fixed:true})).concat(flex).sort((x,y)=>(x.start??1e9)-(y.start??1e9)||(isRun(y.n)-isRun(x.n)))}
@@ -656,11 +657,12 @@ function calClick(b){const a=b.dataset.act,c=cur;
 const NK='bacheca-notif';
 let notifOn=(()=>{try{return localStorage.getItem(NK)==='1'}catch(e){return false}})();
 const notifState=()=>{try{return 'Notification' in window?Notification.permission:'na'}catch(e){return 'na'}};
-function alertBar(title,body){const box=$('#alerts');const el=document.createElement('div');el.className='alert';el.setAttribute('role','status');
+function alertBar(title,body,acts){const box=$('#alerts');const el=document.createElement('div');el.className='alert';el.setAttribute('role','status');
  const d=document.createElement('div'),b=document.createElement('b');b.textContent=title;d.appendChild(b);d.appendChild(document.createTextNode(body));
+ if(acts&&acts.length){const r=document.createElement('div');r.className='aacts';acts.forEach(([lab,fn,pri])=>{const q=document.createElement('button');q.className='btn sm'+(pri?' pri':'');q.textContent=lab;q.onclick=()=>{el.remove();fn()};r.appendChild(q)});d.appendChild(r)}
  const x=document.createElement('button');x.setAttribute('aria-label','Chiudi');x.innerHTML=svgX;x.onclick=()=>el.remove();el.appendChild(d);el.appendChild(x);
- box.prepend(el);while(box.children.length>3)box.lastElementChild.remove();setTimeout(()=>el.remove(),45000)}
-async function pushNote(title,body){alertBar(title,body);try{navigator.vibrate&&navigator.vibrate([120,60,120])}catch(e){}
+ box.prepend(el);while(box.children.length>3)box.lastElementChild.remove();setTimeout(()=>el.remove(),acts&&acts.length?600000:45000)}
+async function pushNote(title,body,acts){alertBar(title,body,acts);try{navigator.vibrate&&navigator.vibrate([120,60,120])}catch(e){}
  if(!notifOn||notifState()!=='granted')return;
  try{const r=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(r)await r.showNotification(title,{body,icon:'icon-192.png',tag:title+'|'+body});else new Notification(title,{body})}catch(e){}}
 const SK='bacheca-suono';let soundOn=(()=>{try{return localStorage.getItem(SK)!=='0'}catch(e){return true}})();
@@ -678,8 +680,9 @@ function webChime(){try{actx=actx||new (window.AudioContext||window.webkitAudioC
  [0,1.3].forEach(r=>[880,1175,1568].forEach((f,i)=>{const d=t0+r+i*.32,o=actx.createOscillator(),g=actx.createGain();o.type='sine';o.frequency.value=f;
   g.gain.setValueAtTime(.0001,d);g.gain.exponentialRampToValueAtTime(.4,d+.02);g.gain.exponentialRampToValueAtTime(.0001,d+.3);o.connect(g);g.connect(actx.destination);o.start(d);o.stop(d+.32)}))}catch(e){}}
 function chime(){try{try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}const a=getSnd();a.muted=false;a.currentTime=0;const p=a.play();
- if(p)p.then(()=>{a._ok=true}).catch(()=>{webChime();toast('Il browser ha bloccato il suono: tocca lo schermo e riprova',false)})}catch(e){webChime()}}
+ if(p)p.then(()=>{a._ok=true}).catch(()=>{webChime();if(!chime.warned){chime.warned=1;toast('Il browser ha bloccato il suono: tocca lo schermo una volta per attivarlo',false)}})}catch(e){webChime()}}
 const fired=new Set();
+function startTimer(n){const now=Date.now();S.notes.forEach(x=>{if(x!==n&&x.t&&x.t.run){x.t.acc+=now-x.t.run;x.t.run=null}});n.t=n.t||{acc:0,run:null};if(!n.t.run)n.t.run=now;n.defer='';unlockAudio();save();render();if(cur&&cur.type==='note'&&cur.id===n.id)renderNoteSheet()}
 function nextTask(env,exceptId){const d=new Date(),nm=d.getHours()*60+d.getMinutes(),due=n=>n.due||'9999';
  return live(env).filter(n=>n.id!==exceptId&&!isRun(n)&&(!n.at||hm(n.at)<=nm+5)&&elapsed(n)<n.min*6e4)
   .sort((a,b)=>((a.at?0:1)-(b.at?0:1))||(a.at&&b.at?(a.at<b.at?-1:a.at>b.at?1:0):0)||(isHot(b)-isHot(a))||(due(a)<due(b)?-1:due(a)>due(b)?1:0)||a.y-b.y||a.x-b.x)[0]}
@@ -689,8 +692,13 @@ function checkAlerts(){const t=today(),d=new Date(),nm=d.getHours()*60+d.getMinu
    if(rem<=0&&!n.adv&&S.autoNext!==false){n.adv=true;const nx=nextTask(n.env,n.id);if(nx){nx.t=nx.t||{acc:0,run:null};nx.t.run=Math.min(Date.now(),Date.now()+rem);save();render();if(live6&&!fired.has(k)){fired.add(k);if(soundOn)chime();pushNote('Iniziata: '+nx.title,'«'+n.title+'» ha raggiunto i '+n.min+' min e continua a contare')}}else save()}
    if(rem<=0&&live6&&!fired.has(k)){fired.add(k);if(soundOn)chime();pushNote('Tempo stimato raggiunto',n.title+' · '+n.min+' min')}}
   const at=n.env==='oggi'&&!(n.t&&n.t.run)?(n.at||(n.cal===t&&n.calAt)):'';
-  if(at){const st=hm(at),k=n.id+':start:'+t+at;
-   if(nm>=st-lead&&nm<=st&&!fired.has(k)){fired.add(k);if(soundOn)chime();pushNote(nm<st?'Tra '+(st-nm)+' min':'Ora in programma',at+' · '+n.title)}}});
+  if(at){const st=hm(at),k=n.id+':pre:'+t+at,k2=n.id+':at:'+t+at;
+   if(lead>0&&nm>=st-lead&&nm<st&&!fired.has(k)){fired.add(k);if(soundOn)chime();pushNote('Tra '+(st-nm)+' min',at+' · '+n.title)}
+   if(nm>=st&&nm<st+15&&!fired.has(k2)&&n.defer!==t){fired.add(k2);
+    if(!n.at||elapsed(n)>=n.min*6e4){if(soundOn)chime();pushNote('Ora in programma',at+' · '+n.title)}
+    else if(!S.notes.some(isRun)){if(S.autoNext!==false){startTimer(n);if(soundOn)chime();pushNote('Iniziata: '+n.title,'Orario fissato '+at)}else{if(soundOn)chime();pushNote('Ora in programma',at+' · '+n.title,[['Inizia',()=>startTimer(n),1]])}}
+    else{const cur=S.notes.filter(isRun).map(x=>x.title).join(', ');if(soundOn)chime();
+     pushNote('È l\'ora di: '+n.title,at+' · in corso: '+cur,[['Passa a questa',()=>startTimer(n),1],['Continua quella in corso',()=>{n.defer=t;save();render()}]])}}}});
  if(S.notifDay!==t){const due=S.notes.filter(n=>!n.done&&n.env!=='archivio'&&n.due&&n.due<=t);S.notifDay=t;save();
   if(due.length){const td=due.filter(n=>n.due===t).length,ex=due.length-td;
    pushNote([td?td+(td>1?' scadono oggi':' scade oggi'):'',ex?ex+(ex>1?' scadute':' scaduta'):''].filter(Boolean).join(' · '),due.slice(0,4).map(n=>n.title).join(' · ')+(due.length>4?' …':''))}}}
@@ -701,8 +709,8 @@ function renderNotif(){const st=notifState(),on=notifOn&&st==='granted';
  <div class="sbody"><div><div class="lab">Suono alla fine del timer</div><button class="tog" data-act="stog" aria-pressed="${soundOn}"><i></i>${soundOn?'Suono attivo':'Suono spento'}</button>
  <p class="tsub" style="margin:8px 0">Tre note ripetute due volte quando il timer raggiunge la durata stimata. Suona solo con l'app aperta e il telefono non in silenzioso; a schermo bloccato il sistema la mette in pausa.</p>
  <button class="btn sm" data-act="stest">Prova il suono</button></div>
- <div><div class="lab">Fine del tempo stimato</div><button class="tog" data-act="atog" aria-pressed="${S.autoNext!==false}"><i></i>Avvia automaticamente la successiva</button>
- <p class="tsub" style="margin:8px 0 0">L'attività scaduta continua a contare lo sforamento finché premi COMPLETA; parte la successiva in ordine di calendario (orari fissi arrivati, urgenti, scadenze, poi ordine in bacheca). Se l'app era chiusa, la successiva parte retrodatata al momento giusto.</p></div>
+ <div><div class="lab">Avvio automatico delle attività</div><button class="tog" data-act="atog" aria-pressed="${S.autoNext!==false}"><i></i>Avvio automatico</button>
+ <p class="tsub" style="margin:8px 0 0">Allo scadere della stima l'attività continua a contare lo sforamento e parte la successiva in ordine di calendario. All'orario di un'attività fissa: se non c'è nulla in corso parte da sola, altrimenti ti chiede se passare a quella o continuare.</p></div>
  <div><div class="lab">Promemoria negli eventi del calendario</div><div class="chips">${[0,5,10,15,30].map(m=>`<button class="chip" data-rem="${m}" aria-pressed="${(S.cal.rem??10)===m}">${m?m+' min prima':'Nessuno'}</button>`).join('')}</div>
  <p class="tsub" style="margin:8px 0 0">Vale per le attività che metti in calendario dal tasto <b>Calendario</b>${mcp?' (Google Calendar)':' (file .ics)'}: l'avviso arriva dal calendario del telefono anche ad app chiusa. Non cambia gli eventi già creati.</p></div>
  <div><div class="lab">Avvisi dell'app, solo mentre è aperta</div><button class="tog" data-act="ntog" aria-pressed="${on}" ${st==='na'||st==='denied'?'disabled':''}><i></i>${lab}</button>
