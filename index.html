@@ -473,7 +473,7 @@ function renderNoteSheet(focus){
  if(!isNew&&!n.done){const el=elapsed(n),run=n.t&&n.t.run;
   timer=`<div class="timer"><div class="tdisp" id="tdisp"></div><div class="tbar" id="tbar"><i></i></div><div class="tsub" id="tsub"></div>
   <div class="tbtns">${run?'<button class="btn" data-act="pause">PAUSA</button>':`<button class="btn yel" data-act="start">${el>0?'RIPRENDI':'INIZIA'}</button>`}<button class="btn" data-act="complete">COMPLETA</button><button class="btn pri" data-act="close" title="Chiudi la scheda: il timer continua">FATTO</button></div>
-  <div class="tbtns" style="align-items:center"><button class="tog" data-act="snd" aria-pressed="${soundOn}" style="flex:1;min-height:40px"><i></i>Suono alla fine</button>${el>0&&!run?'<button class="btn sm" data-act="reset">Azzera il timer</button>':''}</div></div>`}
+  <div style="display:grid;gap:0"><button class="tog" data-act="snd" aria-pressed="${soundOn}" style="min-height:40px"><i></i>Suono alla fine</button><button class="tog" data-act="auto" aria-pressed="${S.autoNext!==false}" style="min-height:40px"><i></i>Alla fine avvia la successiva</button></div>${el>0&&!run?'<button class="btn sm" data-act="reset" style="justify-self:start">Azzera il timer</button>':''}</div>`}
  if(n.done){const d=n.actual!=null?n.actual-n.min:null;
   timer=`<div class="timer"><div class="tsub">Completata il ${n.doneAt?dfmt(dkey(new Date(n.doneAt))):''}</div><div class="row2"><div><div class="lab">Stimato</div><div class="tdisp" style="font-size:34px">${n.min} min</div></div><div><div class="lab">Reale (min)</div><input class="fld" id="f-act" type="number" min="0" inputmode="numeric" value="${n.actual??''}" placeholder="non misurato"></div></div>
   ${d!=null?`<div class="tsub">Scarto: <b class="${d>0?'pos':'negd'}">${d>0?'+':''}${d} min</b></div>`:''}<button class="btn" data-act="restore" style="justify-self:start">Riporta in Oggi</button></div>`}
@@ -526,10 +526,11 @@ sh.addEventListener('click',e=>{
  if(a==='snd'){soundOn=!soundOn;try{localStorage.setItem(SK,soundOn?'1':'0')}catch(e){}if(soundOn)chime();renderNoteSheet();return}
  if(a==='start'){unlockAudio();S.notes.forEach(x=>{if(x.t&&x.t.run&&x!==n){x.t.acc+=Date.now()-x.t.run;x.t.run=null}});n.t=n.t||{acc:0,run:null};n.t.run=Date.now();commit();renderNoteSheet();return}
  if(a==='pause'){n.t.acc+=Date.now()-n.t.run;n.t.run=null;commit();renderNoteSheet();return}
- if(a==='reset'){n.t={acc:0,run:null};commit();renderNoteSheet();return}
+ if(a==='reset'){n.t={acc:0,run:null};n.adv=false;commit();renderNoteSheet();return}
+ if(a==='auto'){S.autoNext=S.autoNext===false;save();renderNoteSheet();return}
  if(a==='complete'){undoSnap=JSON.stringify(S);const el=elapsed(n);n.t={acc:el,run:null};n.done=true;n.doneAt=Date.now();n.actual=el>=30000?Math.max(1,Math.round(el/6e4)):null;n.env='archivio';save();closeSheet();
   toast(n.actual!=null?`Completata: stimati ${n.min} min, reali ${n.actual} min`:'Completata e archiviata',true);return}
- if(a==='restore'){moveTo(n,'oggi');n.done=false;save();closeSheet();return}
+ if(a==='restore'){moveTo(n,'oggi');n.done=false;n.adv=false;save();closeSheet();return}
  if(a==='delete'){undoSnap=JSON.stringify(S);S.notes=S.notes.filter(x=>x!==n);save();closeSheet();toast('Attività eliminata',true);return}
 });
 function openArea(a,isNew){cur={type:'area',a};openSheet(`<div class="shead" style="background:var(--soft);color:var(--ink)"><input id="a-name" value="${esc(a.name)}" style="color:var(--ink)" aria-label="Nome dell'area"><button class="xbtn" data-act="close" aria-label="Chiudi" style="color:var(--ink)">${svgX}</button></div><div class="sbody"><p class="tsub" style="margin:0">Un'area raggruppa i post-it: quando la sposti, porta con sé quelli che contiene. Ridimensionala dall'angolo in basso a destra.</p><div class="sfoot"><span></span><button class="btn pri" data-act="ok">Fatto</button></div></div>`);
@@ -679,9 +680,14 @@ function webChime(){try{actx=actx||new (window.AudioContext||window.webkitAudioC
 function chime(){try{try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}const a=getSnd();a.muted=false;a.currentTime=0;const p=a.play();
  if(p)p.then(()=>{a._ok=true}).catch(()=>{webChime();toast('Il browser ha bloccato il suono: tocca lo schermo e riprova',false)})}catch(e){webChime()}}
 const fired=new Set();
+function nextTask(env,exceptId){const d=new Date(),nm=d.getHours()*60+d.getMinutes(),due=n=>n.due||'9999';
+ return live(env).filter(n=>n.id!==exceptId&&!isRun(n)&&(!n.at||hm(n.at)<=nm+5)&&elapsed(n)<n.min*6e4)
+  .sort((a,b)=>((a.at?0:1)-(b.at?0:1))||(a.at&&b.at?(a.at<b.at?-1:a.at>b.at?1:0):0)||(isHot(b)-isHot(a))||(due(a)<due(b)?-1:due(a)>due(b)?1:0)||a.y-b.y||a.x-b.x)[0]}
 function checkAlerts(){const t=today(),d=new Date(),nm=d.getHours()*60+d.getMinutes(),lead=S.cal.rem||0;
  S.notes.forEach(n=>{if(n.done)return;
-  if(n.t&&n.t.run){const rem=n.min*6e4-elapsed(n),k=n.id+':est:'+n.min;if(rem<=0&&rem>-6000&&!fired.has(k)){fired.add(k);if(soundOn)chime();pushNote('Tempo stimato raggiunto',n.title+' · '+n.min+' min')}}
+  if(n.t&&n.t.run){const rem=n.min*6e4-elapsed(n),k=n.id+':est:'+n.min,live6=rem>-6000;
+   if(rem<=0&&!n.adv&&S.autoNext!==false){n.adv=true;const nx=nextTask(n.env,n.id);if(nx){nx.t=nx.t||{acc:0,run:null};nx.t.run=Math.min(Date.now(),Date.now()+rem);save();render();if(live6&&!fired.has(k)){fired.add(k);if(soundOn)chime();pushNote('Iniziata: '+nx.title,'«'+n.title+'» ha raggiunto i '+n.min+' min e continua a contare')}}else save()}
+   if(rem<=0&&live6&&!fired.has(k)){fired.add(k);if(soundOn)chime();pushNote('Tempo stimato raggiunto',n.title+' · '+n.min+' min')}}
   const at=n.env==='oggi'&&!(n.t&&n.t.run)?(n.at||(n.cal===t&&n.calAt)):'';
   if(at){const st=hm(at),k=n.id+':start:'+t+at;
    if(nm>=st-lead&&nm<=st&&!fired.has(k)){fired.add(k);if(soundOn)chime();pushNote(nm<st?'Tra '+(st-nm)+' min':'Ora in programma',at+' · '+n.title)}}});
@@ -695,6 +701,8 @@ function renderNotif(){const st=notifState(),on=notifOn&&st==='granted';
  <div class="sbody"><div><div class="lab">Suono alla fine del timer</div><button class="tog" data-act="stog" aria-pressed="${soundOn}"><i></i>${soundOn?'Suono attivo':'Suono spento'}</button>
  <p class="tsub" style="margin:8px 0">Tre note ripetute due volte quando il timer raggiunge la durata stimata. Suona solo con l'app aperta e il telefono non in silenzioso; a schermo bloccato il sistema la mette in pausa.</p>
  <button class="btn sm" data-act="stest">Prova il suono</button></div>
+ <div><div class="lab">Fine del tempo stimato</div><button class="tog" data-act="atog" aria-pressed="${S.autoNext!==false}"><i></i>Avvia automaticamente la successiva</button>
+ <p class="tsub" style="margin:8px 0 0">L'attività scaduta continua a contare lo sforamento finché premi COMPLETA; parte la successiva in ordine di calendario (orari fissi arrivati, urgenti, scadenze, poi ordine in bacheca). Se l'app era chiusa, la successiva parte retrodatata al momento giusto.</p></div>
  <div><div class="lab">Promemoria negli eventi del calendario</div><div class="chips">${[0,5,10,15,30].map(m=>`<button class="chip" data-rem="${m}" aria-pressed="${(S.cal.rem??10)===m}">${m?m+' min prima':'Nessuno'}</button>`).join('')}</div>
  <p class="tsub" style="margin:8px 0 0">Vale per le attività che metti in calendario dal tasto <b>Calendario</b>${mcp?' (Google Calendar)':' (file .ics)'}: l'avviso arriva dal calendario del telefono anche ad app chiusa. Non cambia gli eventi già creati.</p></div>
  <div><div class="lab">Avvisi dell'app, solo mentre è aperta</div><button class="tog" data-act="ntog" aria-pressed="${on}" ${st==='na'||st==='denied'?'disabled':''}><i></i>${lab}</button>
@@ -706,6 +714,7 @@ async function notifClick(b){
  if(b.dataset.rem!=null){S.cal.rem=+b.dataset.rem;save();renderNotif();return}
  if(b.dataset.act==='stog'){soundOn=!soundOn;try{localStorage.setItem(SK,soundOn?'1':'0')}catch(e){}if(soundOn)chime();renderNotif();return}
  if(b.dataset.act==='stest'){chime();return}
+ if(b.dataset.act==='atog'){S.autoNext=S.autoNext===false;save();renderNotif();return}
  if(b.dataset.act==='ntest'){pushNote('Prova di avviso','Così ti avviserà la Bacheca del tempo');return}
  if(b.dataset.act==='ntog'){
   if(notifOn){notifOn=false}
