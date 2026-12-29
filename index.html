@@ -97,6 +97,8 @@ button{cursor:pointer;border:0;background:none}
 .nfoot{margin-top:auto;line-height:16px;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .note.overdue{outline:2.5px solid var(--red);outline-offset:-2.5px}
 .note.overdue .nfoot{color:#b3170e}
+.note .prog{position:absolute;left:0;bottom:0;height:5px;background:rgba(27,58,92,.6);border-radius:0 0 0 16px;pointer-events:none}.note .prog.over{background:var(--red)}
+.note.partial{outline:2.5px solid var(--navy);outline-offset:3px}
 .note.running{outline:2.5px dashed var(--nink);outline-offset:3px}
 .note.running .nfoot::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:6px;vertical-align:1px;animation:pulse 1.2s infinite}
 .pin{position:absolute;top:-6px;right:10px;width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff9c94 0 18%,#e0332a 42%,#9c160f 100%);box-shadow:0 3px 4px -1px rgba(0,0,0,.45)}
@@ -313,10 +315,11 @@ function etaText(){const p=dayPlan('oggi'),ns=live('oggi'),run=ns.some(n=>n.t&&n
  return `${run?'Al ritmo attuale':'Se inizi ora'} finisci ${next?'domani alle':'alle'} <b class="${late?'neg':''}">${hh}</b>`+(late?` <span class="neg">· oltre le ${esc(S.cal.to)}</span>`:'')+` <span>(restano ${Math.ceil(p.rem)} min${p.next?` · prossimo orario fisso ${esc(p.next.n.at)} ${esc(short(p.next.n.title))}`:''})</span>`}
 function noteHTML(n){
  const di=dueInfo(n),run=n.t&&n.t.run,w=nW(n.min),h=nH(n.min);
- const foot=run?'In corso '+fmt(n.min*6e4-elapsed(n)):(di?di.t:(elapsed(n)>0?'Svolti '+Math.round(elapsed(n)/6e4)+' min':(n.cal&&n.cal>=today()&&n.calAt?'In calendario '+(n.cal===today()?'':dfmt(n.cal)+' ')+n.calAt:'')));
+ const foot=run?'In corso '+fmt(n.min*6e4-elapsed(n)):(di?di.t:(elapsed(n)>0?'Svolti '+Math.round(elapsed(n)/6e4)+' di '+n.min+' min':(n.cal&&n.cal>=today()&&n.calAt?'In calendario '+(n.cal===today()?'':dfmt(n.cal)+' ')+n.calAt:'')));
  const lines=lineN(h,foot);
- return `<div class="note${di&&di.c?' '+di.c:''}${run?' running':''}" data-id="${esc(n.id)}" style="left:${n.x}px;top:${n.y}px;width:${w}px;height:${h}px;--c:${CAT[n.cat]?CAT[n.cat].c:'#eee'};--r:${rot(n.id)}deg;--lines:${lines}">
- ${n.urgent?'<span class="pin" title="Urgente"></span>':''}<span class="nmin">${n.min} min${n.at?` · <b>ore ${esc(n.at)}</b>`:''}</span><div class="ntitle">${esc(n.title)||'<i>Senza titolo</i>'}</div><div class="nfoot">${esc(foot)}</div><div class="nrs" data-rs title="Trascina per cambiare la durata"></div></div>`;
+ const el0=elapsed(n),pct=Math.min(100,el0/(n.min*6e4)*100);
+ return `<div class="note${di&&di.c?' '+di.c:''}${run?' running':''}${!run&&el0>0?' partial':''}" data-id="${esc(n.id)}" style="left:${n.x}px;top:${n.y}px;width:${w}px;height:${h}px;--c:${CAT[n.cat]?CAT[n.cat].c:'#eee'};--r:${rot(n.id)}deg;--lines:${lines}">
+ ${n.urgent?'<span class="pin" title="Urgente"></span>':''}<span class="nmin">${n.min} min${n.at?` · <b>ore ${esc(n.at)}</b>`:''}</span><div class="ntitle">${esc(n.title)||'<i>Senza titolo</i>'}</div><div class="nfoot">${esc(foot)}</div>${run||el0>0?`<i class="prog${el0>n.min*6e4?' over':''}" style="width:${pct}%"></i>`:''}<div class="nrs" data-rs title="Trascina per cambiare la durata"></div></div>`;
 }
 const lineN=(h,foot)=>Math.max(1,Math.floor((h-51-(foot?19:0))/18));
 const svgPen='<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10.5 2.5l3 3L5 14H2v-3z"/></svg>';
@@ -436,22 +439,25 @@ function seqStarts(env){const d=new Date(),now=env==='oggi'?d.getHours()*60+d.ge
  ns.filter(n=>!n.at&&!isRun(n)).sort((a,b)=>(isHot(b)-isHot(a))||((a.due===today()?0:1)-(b.due===today()?0:1))||ci(a)-ci(b)||b.min-a.min)
   .forEach(n=>{const L=len(n);let s=t,moved=true;while(moved){moved=false;for(const f of fx)if(s<f.b&&s+L>f.a&&f.b>now){s=f.b;moved=true}}st.set(n.id,s);t=s+L});
  return st}
-function buildColumns(cols,msg){undoSnap=JSON.stringify(S);
- S.areas=S.areas.filter(a=>!(a.env===view&&a.auto));
- const man=S.areas.filter(a=>a.env===view),inMan=new Map(man.map(a=>[a.id,live(view).filter(n=>inArea(n,a))])),taken=new Set([...inMan.values()].flat().map(n=>n.id));
+function buildColumns(cols,msg,env,silent){if(!silent)undoSnap=JSON.stringify(S);
+ S.areas=S.areas.filter(a=>!(a.env===env&&a.auto));
+ const man=S.areas.filter(a=>a.env===env),inMan=new Map(man.map(a=>[a.id,live(env).filter(n=>inArea(n,a))])),taken=new Set([...inMan.values()].flat().map(n=>n.id));
  cols=cols.map(c=>({...c,notes:c.notes.filter(n=>!taken.has(n.id))})).filter(c=>c.notes.length||c.keep);
  const cw=Math.max(150,...cols.flatMap(c=>c.notes.map(n=>nW(n.min))))+24;let x=20,bottom=20;
  cols.forEach(c=>{let y=80;c.notes.forEach(n=>{n.x=x+12;n.y=y;y+=nH(n.min)+14});const h=Math.max(200,y-20+6);
-  S.areas.push({id:uid(),env:view,name:c.name,x,y:20,w:cw,h,auto:true});bottom=Math.max(bottom,20+h);x+=cw+16});
+  S.areas.push({id:uid(),env,name:c.name,x,y:20,w:cw,h,auto:true});bottom=Math.max(bottom,20+h);x+=cw+16});
  let my=bottom+40;man.forEach(a=>{const dx=20-a.x,dy=my-a.y;(inMan.get(a.id)||[]).forEach(n=>{n.x+=dx;n.y+=dy});a.x=20;a.y=my;my+=a.h+24});
- save();render();wrap.scrollTo(0,0);toast(msg,true)}
-$('#bTidy').onclick=()=>{
- if(isDay(view)){const ci=n=>CATS.findIndex(c=>c.k===n.cat),due=n=>n.due||'9999';
-  const ord=(a,b)=>(isRun(b)-isRun(a))||((a.at?0:1)-(b.at?0:1))||(a.at&&b.at?(a.at<b.at?-1:a.at>b.at?1:0):0)||(due(a)<due(b)?-1:due(a)>due(b)?1:0)||ci(a)-ci(b)||b.min-a.min;
-  const ns=live(view),top=n=>isRun(n)||isHot(n);
-  buildColumns([{name:'In evidenza',keep:true,notes:ns.filter(top).sort(ord)},{name:'Altre attività',keep:true,notes:ns.filter(n=>!top(n)).sort(ord)}],'In evidenza: in corso e urgenti. In ogni colonna prima gli orari fissi, in ordine di orario')}
- else if(view==='raccolta'){const ord=(a,b)=>(isRun(b)-isRun(a))||(isHot(b)-isHot(a))||((a.due||'9')<(b.due||'9')?-1:(a.due||'9')>(b.due||'9')?1:0)||b.min-a.min;
-  buildColumns(CATS.map(c=>({name:c.n,notes:live('raccolta').filter(n=>n.cat===c.k).sort(ord)})),'Una colonna per categoria: in cima quelle in corso, poi urgenti e scadenze')}};
+ save();render();if(!silent){wrap.scrollTo(0,0);toast(msg,true)}}
+const isPart=n=>!isRun(n)&&!n.done&&elapsed(n)>0;
+function tidy(env,silent){
+ if(isDay(env)){const ci=n=>CATS.findIndex(c=>c.k===n.cat),due=n=>n.due||'9999';
+  const ord=(a,b)=>(isRun(b)-isRun(a))||(isPart(b)-isPart(a))||((a.at?0:1)-(b.at?0:1))||(a.at&&b.at?(a.at<b.at?-1:a.at>b.at?1:0):0)||(due(a)<due(b)?-1:due(a)>due(b)?1:0)||ci(a)-ci(b)||b.min-a.min;
+  const ns=live(env),top=n=>isRun(n)||isPart(n)||isHot(n);
+  buildColumns([{name:'In evidenza',keep:true,notes:ns.filter(top).sort(ord)},{name:'Altre attività',keep:true,notes:ns.filter(n=>!top(n)).sort(ord)}],'In evidenza: in corso, iniziate e urgenti. Poi gli orari fissi, in ordine di orario',env,silent)}
+ else if(env==='raccolta'){const ord=(a,b)=>(isRun(b)-isRun(a))||(isPart(b)-isPart(a))||(isHot(b)-isHot(a))||((a.due||'9')<(b.due||'9')?-1:(a.due||'9')>(b.due||'9')?1:0)||b.min-a.min;
+  buildColumns(CATS.map(c=>({name:c.n,notes:live('raccolta').filter(n=>n.cat===c.k).sort(ord)})),'Una colonna per categoria: in cima quelle in corso e iniziate, poi urgenti e scadenze',env,silent)}}
+$('#bTidy').onclick=()=>tidy(view,false);
+const autoTidy=env=>{if(env&&env!=='archivio')try{tidy(env,true)}catch(e){}};
 function bandOf(m){return m<780?0:m<1080?1:2}
 addEventListener('resize',()=>{if(view!=='archivio')sizeBoard()});
 
@@ -524,7 +530,7 @@ sh.addEventListener('click',e=>{
   if(n.env!=='archivio'){const p=freeSpot(n.env,nW(n.min),nH(n.min));n.x=p.x;n.y=p.y}S.notes.push(n);save();const env=n.env;closeSheet();
   if(env!==view&&env!=='archivio')toast(`Aggiunta in ${ENVN[env]}`,false);else{const el=board.querySelector(`.note[data-id="${CSS.escape(n.id)}"]`);el&&el.scrollIntoView({block:'nearest',inline:'nearest'})}return}
  if(a==='snd'){soundOn=!soundOn;try{localStorage.setItem(SK,soundOn?'1':'0')}catch(e){}if(soundOn)chime();renderNoteSheet();return}
- if(a==='start'){unlockAudio();S.notes.forEach(x=>{if(x.t&&x.t.run&&x!==n){x.t.acc+=Date.now()-x.t.run;x.t.run=null}});n.t=n.t||{acc:0,run:null};n.t.run=Date.now();commit();renderNoteSheet();return}
+ if(a==='start'){unlockAudio();S.notes.forEach(x=>{if(x.t&&x.t.run&&x!==n){x.t.acc+=Date.now()-x.t.run;x.t.run=null}});n.t=n.t||{acc:0,run:null};n.t.run=Date.now();save();autoTidy(n.env);render();renderNoteSheet();return}
  if(a==='pause'){n.t.acc+=Date.now()-n.t.run;n.t.run=null;commit();renderNoteSheet();return}
  if(a==='reset'){n.t={acc:0,run:null};n.adv=false;commit();renderNoteSheet();return}
  if(a==='auto'){S.autoNext=S.autoNext===false;save();renderNoteSheet();return}
@@ -682,14 +688,14 @@ function webChime(){try{actx=actx||new (window.AudioContext||window.webkitAudioC
 function chime(){try{try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}const a=getSnd();a.muted=false;a.currentTime=0;const p=a.play();
  if(p)p.then(()=>{a._ok=true}).catch(()=>{webChime();if(!chime.warned){chime.warned=1;toast('Il browser ha bloccato il suono: tocca lo schermo una volta per attivarlo',false)}})}catch(e){webChime()}}
 const fired=new Set();
-function startTimer(n){const now=Date.now();S.notes.forEach(x=>{if(x!==n&&x.t&&x.t.run){x.t.acc+=now-x.t.run;x.t.run=null}});n.t=n.t||{acc:0,run:null};if(!n.t.run)n.t.run=now;n.defer='';unlockAudio();save();render();if(cur&&cur.type==='note'&&cur.id===n.id)renderNoteSheet()}
+function startTimer(n){const now=Date.now();S.notes.forEach(x=>{if(x!==n&&x.t&&x.t.run){x.t.acc+=now-x.t.run;x.t.run=null}});n.t=n.t||{acc:0,run:null};if(!n.t.run)n.t.run=now;n.defer='';unlockAudio();save();autoTidy(n.env);render();if(cur&&cur.type==='note'&&cur.id===n.id)renderNoteSheet()}
 function nextTask(env,exceptId){const d=new Date(),nm=d.getHours()*60+d.getMinutes(),due=n=>n.due||'9999';
  return live(env).filter(n=>n.id!==exceptId&&!isRun(n)&&(!n.at||hm(n.at)<=nm+5)&&elapsed(n)<n.min*6e4)
   .sort((a,b)=>((a.at?0:1)-(b.at?0:1))||(a.at&&b.at?(a.at<b.at?-1:a.at>b.at?1:0):0)||(isHot(b)-isHot(a))||(due(a)<due(b)?-1:due(a)>due(b)?1:0)||a.y-b.y||a.x-b.x)[0]}
 function checkAlerts(){const t=today(),d=new Date(),nm=d.getHours()*60+d.getMinutes(),lead=S.cal.rem||0;
  S.notes.forEach(n=>{if(n.done)return;
   if(n.t&&n.t.run){const rem=n.min*6e4-elapsed(n),k=n.id+':est:'+n.min,live6=rem>-6000;
-   if(rem<=0&&!n.adv&&S.autoNext!==false){n.adv=true;const nx=nextTask(n.env,n.id);if(nx){nx.t=nx.t||{acc:0,run:null};nx.t.run=Math.min(Date.now(),Date.now()+rem);save();render();if(live6&&!fired.has(k)){fired.add(k);if(soundOn)chime();pushNote('Iniziata: '+nx.title,'«'+n.title+'» ha raggiunto i '+n.min+' min e continua a contare')}}else save()}
+   if(rem<=0&&!n.adv&&S.autoNext!==false){n.adv=true;const nx=nextTask(n.env,n.id);if(nx){nx.t=nx.t||{acc:0,run:null};nx.t.run=Math.min(Date.now(),Date.now()+rem);save();autoTidy(nx.env);render();if(live6&&!fired.has(k)){fired.add(k);if(soundOn)chime();pushNote('Iniziata: '+nx.title,'«'+n.title+'» ha raggiunto i '+n.min+' min e continua a contare')}}else save()}
    if(rem<=0&&live6&&!fired.has(k)){fired.add(k);if(soundOn)chime();pushNote('Tempo stimato raggiunto',n.title+' · '+n.min+' min')}}
   const at=n.env==='oggi'&&!(n.t&&n.t.run)?(n.at||(n.cal===t&&n.calAt)):'';
   if(at){const st=hm(at),k=n.id+':pre:'+t+at,k2=n.id+':at:'+t+at;
@@ -697,8 +703,7 @@ function checkAlerts(){const t=today(),d=new Date(),nm=d.getHours()*60+d.getMinu
    if(nm>=st&&nm<st+15&&!fired.has(k2)&&n.defer!==t){fired.add(k2);
     if(!n.at||elapsed(n)>=n.min*6e4){if(soundOn)chime();pushNote('Ora in programma',at+' · '+n.title)}
     else if(!S.notes.some(isRun)){if(S.autoNext!==false){startTimer(n);if(soundOn)chime();pushNote('Iniziata: '+n.title,'Orario fissato '+at)}else{if(soundOn)chime();pushNote('Ora in programma',at+' · '+n.title,[['Inizia',()=>startTimer(n),1]])}}
-    else{const cur=S.notes.filter(isRun).map(x=>x.title).join(', ');if(soundOn)chime();
-     pushNote('È l\'ora di: '+n.title,at+' · in corso: '+cur,[['Passa a questa',()=>startTimer(n),1],['Continua quella in corso',()=>{n.defer=t;save();render()}]])}}}});
+    else{const was=S.notes.filter(isRun).map(x=>x.title).join(', ');if(S.autoNext!==false){startTimer(n);if(soundOn)chime();pushNote('Iniziata: '+n.title,'Orario fissato '+at+' · in pausa: '+was)}else{if(soundOn)chime();pushNote('È l\'ora di: '+n.title,at+' · in corso: '+was,[['Passa a questa',()=>startTimer(n),1]])}}}}});
  if(S.notifDay!==t){const due=S.notes.filter(n=>!n.done&&n.env!=='archivio'&&n.due&&n.due<=t);S.notifDay=t;save();
   if(due.length){const td=due.filter(n=>n.due===t).length,ex=due.length-td;
    pushNote([td?td+(td>1?' scadono oggi':' scade oggi'):'',ex?ex+(ex>1?' scadute':' scaduta'):''].filter(Boolean).join(' · '),due.slice(0,4).map(n=>n.title).join(' · ')+(due.length>4?' …':''))}}}
@@ -710,7 +715,7 @@ function renderNotif(){const st=notifState(),on=notifOn&&st==='granted';
  <p class="tsub" style="margin:8px 0">Tre note ripetute due volte quando il timer raggiunge la durata stimata. Suona solo con l'app aperta e il telefono non in silenzioso; a schermo bloccato il sistema la mette in pausa.</p>
  <button class="btn sm" data-act="stest">Prova il suono</button></div>
  <div><div class="lab">Avvio automatico delle attività</div><button class="tog" data-act="atog" aria-pressed="${S.autoNext!==false}"><i></i>Avvio automatico</button>
- <p class="tsub" style="margin:8px 0 0">Allo scadere della stima l'attività continua a contare lo sforamento e parte la successiva in ordine di calendario. All'orario di un'attività fissa: se non c'è nulla in corso parte da sola, altrimenti ti chiede se passare a quella o continuare.</p></div>
+ <p class="tsub" style="margin:8px 0 0">Allo scadere della stima l'attività continua a contare lo sforamento e parte la successiva in ordine di calendario. All'orario di un'attività fissa: parte da sola e mette in pausa quella eventualmente in corso. Ogni volta che parte un'attività, la bacheca si riordina.</p></div>
  <div><div class="lab">Promemoria negli eventi del calendario</div><div class="chips">${[0,5,10,15,30].map(m=>`<button class="chip" data-rem="${m}" aria-pressed="${(S.cal.rem??10)===m}">${m?m+' min prima':'Nessuno'}</button>`).join('')}</div>
  <p class="tsub" style="margin:8px 0 0">Vale per le attività che metti in calendario dal tasto <b>Calendario</b>${mcp?' (Google Calendar)':' (file .ics)'}: l'avviso arriva dal calendario del telefono anche ad app chiusa. Non cambia gli eventi già creati.</p></div>
  <div><div class="lab">Avvisi dell'app, solo mentre è aperta</div><button class="tog" data-act="ntog" aria-pressed="${on}" ${st==='na'||st==='denied'?'disabled':''}><i></i>${lab}</button>
@@ -736,7 +741,7 @@ function tick(){
   const bar=$('#tbar');bar.classList.toggle('over',rem<0);bar.firstElementChild.style.width=Math.min(100,el/(n.min*6e4)*100)+'%';
   $('#tsub').textContent=(rem<0?'Oltre la stima · ':(n.t&&n.t.run?'In corso · ':el?'In pausa · ':'Pronto · '))+'stimati '+n.min+' min · impiegati finora '+Math.floor(el/6e4)+' min';}
  const et=$('#eta');if(et&&view==='oggi'){const h=etaText();if(et.innerHTML!==h)et.innerHTML=h}
- document.querySelectorAll('.note.running').forEach(el=>{const x=S.notes.find(q=>q.id===el.dataset.id);if(x)el.querySelector('.nfoot').textContent='In corso '+(x.min*6e4-elapsed(x)<0?'+':'')+fmt(x.min*6e4-elapsed(x))});
+ document.querySelectorAll('.note.running').forEach(el=>{const x=S.notes.find(q=>q.id===el.dataset.id);if(x){const r=x.min*6e4-elapsed(x);el.querySelector('.nfoot').textContent='In corso '+(r<0?'+':'')+fmt(r);const pg=el.querySelector('.prog');if(pg){pg.style.width=Math.min(100,100-r/(x.min*6e4)*100)+'%';pg.classList.toggle('over',r<0)}}});
 }
 setInterval(()=>{tick();try{checkAlerts()}catch(e){}},1000);
 let tt=null;
